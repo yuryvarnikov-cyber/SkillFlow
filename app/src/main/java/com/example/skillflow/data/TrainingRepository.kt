@@ -13,8 +13,9 @@ class TrainingRepository(private val dao: WorkoutDao) {
     }
 
     suspend fun updateState(state: ProgramStateEntity) = dao.putProgramState(state)
-    suspend fun startSession(code: String): Long = dao.insertSession(
-        WorkoutSessionEntity(workoutCode = code, startedAt = System.currentTimeMillis())
+
+    suspend fun startSession(code: String, startedAt: Long = System.currentTimeMillis()): Long = dao.insertSession(
+        WorkoutSessionEntity(workoutCode = code, startedAt = startedAt)
     )
 
     suspend fun saveSet(result: SetResultEntity) = dao.insertSet(result)
