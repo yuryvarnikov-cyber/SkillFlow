@@ -9,7 +9,6 @@ import com.example.skillflow.data.SetResultEntity
 import com.example.skillflow.data.TrainingRepository
 import com.example.skillflow.model.WorkoutCatalog
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,10 +25,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return WorkoutCatalog.cycle[state.cycleIndex % WorkoutCatalog.cycle.size]
     }
 
-    suspend fun startSession(code: String): Pair<Long, Long> {
-        val startedAt = System.currentTimeMillis()
-        val id = repo.startSession(code)
-        return id to startedAt
+    suspend fun startSession(code: String, startedAt: Long = System.currentTimeMillis()): Long {
+        return repo.startSession(code, startedAt)
     }
 
     suspend fun saveSet(result: SetResultEntity) = repo.saveSet(result)

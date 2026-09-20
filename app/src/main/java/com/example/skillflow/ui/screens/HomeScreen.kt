@@ -1,6 +1,8 @@
 package com.example.skillflow.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,19 +10,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.skillflow.model.WorkoutCatalog
 import com.example.skillflow.ui.MainViewModel
 
@@ -33,62 +48,198 @@ fun HomeScreen(
 ) {
     var code by remember { mutableStateOf<String?>(null) }
     var pausedReason by remember { mutableStateOf<String?>(null) }
+    var cycleIndex by remember { mutableIntStateOf(0) }
+    val sets by vm.allSets.collectAsState()
 
     suspend fun refresh() {
         val state = vm.currentState()
-        code = WorkoutCatalog.cycle[state.cycleIndex % WorkoutCatalog.cycle.size]
+        cycleIndex = state.cycleIndex % WorkoutCatalog.cycle.size
+        code = WorkoutCatalog.cycle[cycleIndex]
         pausedReason = state.pausedReason
     }
 
     LaunchedEffect(Unit) { refresh() }
 
+    fun bestValue(exerciseId: String): String {
+        val value = sets.filter { it.exerciseId == exerciseId }.maxOfOrNull { it.actualValue } ?: return "—"
+        return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+    }
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text("SkillFlow", style = MaterialTheme.typography.headlineMedium)
-        Text("Rolling schedule: пропущенный календарный день не ломает очередь.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Skill", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
+                Text("Flow", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
+            }
+            OutlinedButton(onClick = onSettings) { Text("Настройки") }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Доброе утро!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Маленькие шаги — большие навыки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
         if (pausedReason != null) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Программа на паузе", style = MaterialTheme.typography.titleLarge)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Программа на паузе", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Причина: $pausedReason")
                     Button(onClick = { vm.resumeProgram(); pausedReason = null }) { Text("Готов вернуться") }
                 }
             }
         } else {
             val current = code
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Следующая тренировка", style = MaterialTheme.typography.labelLarge)
-                    if (current == "REST") {
-                        Text("Отдых", style = MaterialTheme.typography.headlineSmall)
-                        Text("После отдыха очередь продолжится со следующей тренировки.")
-                        Button(onClick = { vm.markRestCycleDone(); code = null }) { Text("Отдых выполнен") }
-                        LaunchedEffect(code) { if (code == null) refresh() }
-                    } else {
-                        val workout = current?.let(WorkoutCatalog::byCode)
-                        Text(workout?.title ?: "Загрузка…", style = MaterialTheme.typography.headlineSmall)
-                        Text(workout?.subtitle.orEmpty())
-                        Button(
-                            onClick = { current?.let(onStart) },
-                            enabled = current != null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Начать") }
-                        Text("Если сегодня пропустишь — эта тренировка останется следующей.")
+            val workout = current?.let(WorkoutCatalog::byCode)
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(20.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Следующая тренировка", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (current == "REST") "Отдых" else "Тренировка ${workout?.code ?: ""}",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(workout?.title ?: "Восстановление", style = MaterialTheme.typography.titleMedium)
+                            if (workout != null) Text(workout.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (current == "REST") {
+                            Text("Сегодня лёгкий день без основной тренировки.")
+                            Button(
+                                onClick = { vm.markRestCycleDone(); code = null },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Отдых выполнен") }
+                            LaunchedEffect(code) { if (code == null) refresh() }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                InfoPill("до 30 мин")
+                                InfoPill("Skill training")
+                            }
+                            Button(
+                                onClick = { current?.let(onStart) },
+                                enabled = current != null,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            ) { Text("Начать тренировку") }
+                            Text(
+                                "Если пропустишь день, очередь не сдвинется.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Мои навыки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Личные рекорды", color = MaterialTheme.colorScheme.primary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkillCard("OAHS", bestValue("free_oahs"), "сек", Modifier.weight(1f))
+                    SkillCard("Planche", bestValue("straddle_planche"), "сек", Modifier.weight(1f))
+                    SkillCard("Press", bestValue("press_low_static"), "сек", Modifier.weight(1f))
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("План цикла", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Сейчас: ${WorkoutCatalog.cycle[cycleIndex]}", color = MaterialTheme.colorScheme.primary)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    WorkoutCatalog.cycle.forEachIndexed { index, item ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(if (index == cycleIndex) MaterialTheme.colorScheme.primary else Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                when (item) { "LIGHT" -> "L"; "REST" -> "○"; else -> item },
+                                color = if (index == cycleIndex) Color.White else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.pauseProgram("Болезнь"); pausedReason = "Болезнь" }) { Text("Болею") }
-                OutlinedButton(onClick = { vm.pauseProgram("Травма"); pausedReason = "Травма" }) { Text("Травма") }
+                OutlinedButton(
+                    onClick = { vm.pauseProgram("Болезнь"); pausedReason = "Болезнь" },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Болею") }
+                OutlinedButton(
+                    onClick = { vm.pauseProgram("Травма"); pausedReason = "Травма" },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Травма") }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
         OutlinedButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) { Text("Статистика") }
-        OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Настройки и backup") }
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun InfoPill(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
+private fun SkillCard(title: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+            )
+        }
     }
 }
