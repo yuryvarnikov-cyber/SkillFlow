@@ -23,7 +23,7 @@ fun SkillFlowApp(vm: MainViewModel = viewModel()) {
         composable("home") {
             HomeScreen(
                 vm = vm,
-                onStart = { code -> nav.navigate("warmup/$code") },
+                onStart = { code -> nav.navigate("warmup/${code}") },
                 onStats = { nav.navigate("stats") },
                 onSettings = { nav.navigate("settings") }
             )
@@ -36,18 +36,27 @@ fun SkillFlowApp(vm: MainViewModel = viewModel()) {
             val workout = WorkoutCatalog.byCode(code) ?: WorkoutCatalog.A
             WarmupScreen(
                 workout = workout,
-                onDone = { nav.navigate("workout/$code") { popUpTo("warmup/$code") { inclusive = true } } },
+                onDone = { startedAt ->
+                    nav.navigate("workout/${code}/${startedAt}") {
+                        popUpTo("warmup/${code}") { inclusive = true }
+                    }
+                },
                 onBack = { nav.popBackStack() }
             )
         }
         composable(
-            route = "workout/{code}",
-            arguments = listOf(navArgument("code") { type = NavType.StringType })
+            route = "workout/{code}/{startedAt}",
+            arguments = listOf(
+                navArgument("code") { type = NavType.StringType },
+                navArgument("startedAt") { type = NavType.LongType }
+            )
         ) { backStack ->
             val code = backStack.arguments?.getString("code") ?: "A"
+            val startedAt = backStack.arguments?.getLong("startedAt") ?: System.currentTimeMillis()
             val workout = WorkoutCatalog.byCode(code) ?: WorkoutCatalog.A
             WorkoutScreen(
                 workout = workout,
+                trainingStartedAt = startedAt,
                 vm = vm,
                 onComplete = { nav.navigate("home") { popUpTo("home") { inclusive = true } } },
                 onBack = { nav.popBackStack("home", false) }
