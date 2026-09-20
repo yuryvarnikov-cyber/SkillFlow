@@ -1,6 +1,7 @@
 package com.example.skillflow.model
 
 enum class ExerciseUnit { SECONDS, REPS }
+
 enum class SideMode { NONE, BOTH_ALTERNATING }
 
 data class WarmupExercise(
@@ -20,7 +21,8 @@ data class MainExercise(
     val targetMax: Double,
     val restSeconds: Int,
     val sideMode: SideMode = SideMode.NONE,
-    val note: String = ""
+    val note: String = "",
+    val videoAsset: String? = null
 )
 
 data class WorkoutTemplate(
@@ -31,102 +33,702 @@ data class WorkoutTemplate(
     val exercises: List<MainExercise>
 )
 
+
 object WorkoutCatalog {
-    // Rolling cycle: skipped calendar days do not advance this queue.
-    val cycle = listOf("A", "B", "C", "LIGHT", "A", "B", "REST")
 
-    private val warmupA = listOf(
-        WarmupExercise("step_touch", "Step Touch", 30, "Лёгкие шаги в стороны, постепенно подними пульс."),
-        WarmupExercise("shoulder_circles", "Круги плечами", 30, "15 секунд вперёд, 15 назад."),
-        WarmupExercise("wrist_circles", "Круги кистями", 30, "Плавно в обе стороны, без боли."),
-        WarmupExercise("wrist_rocks", "Переносы на кисти", 30, "На четвереньках мягко переноси плечи вперёд-назад."),
-        WarmupExercise("inchworms", "Inchworms", 30, "Ладонями вперёд до планки и обратно."),
-        WarmupExercise("scap_pushups", "Scapular Push-ups", 30, "Локти прямые, работают лопатки."),
-        WarmupExercise("hip_circles", "Hip Circles", 40, "Большие плавные круги тазом в обе стороны."),
-        WarmupExercise("side_reach", "Side to Side Reach", 30, "Активные наклоны в стороны без долгой растяжки.")
+    // Цикл:
+    // A → B → C → D → LIGHT → REST
+    // Пропущенный день не двигает очередь
+    val cycle = listOf(
+        "A",
+        "B",
+        "C",
+        "D",
+        "LIGHT",
+        "REST"
     )
 
-    private val warmupB = listOf(
-        WarmupExercise("step_touch", "Step Touch", 30, "Лёгкие шаги в стороны."),
-        WarmupExercise("hip_circles", "Hip Circles", 40, "Плавные круги тазом."),
-        WarmupExercise("knee_raises", "Alternating Knee Raises", 30, "Поочерёдно поднимай колени, корпус высокий."),
-        WarmupExercise("toy_soldiers", "Toy Soldiers", 30, "Махи прямой ногой вперёд без рывков."),
-        WarmupExercise("side_swings", "Side Leg Swings", 30, "Контролируемые махи ногой в сторону."),
-        WarmupExercise("sumo_squat", "Sumo Squats", 30, "Широкая стойка, колени следуют за носками."),
-        WarmupExercise("inchworms", "Inchworms", 30, "До планки и обратно, спокойно."),
-        WarmupExercise("wrist_rocks", "Переносы на кисти", 30, "Мягко прогрузи запястья перед спичагом.")
+
+    // ==========================
+    // WARMUPS
+    // ==========================
+
+
+    private val warmupOAHS = listOf(
+
+        WarmupExercise(
+            "shoulder_circles",
+            "Круги плечами",
+            30,
+            "15 секунд вперёд, 15 назад."
+        ),
+
+        WarmupExercise(
+            "wrist_circles",
+            "Круги кистями",
+            30,
+            "Подготовь запястья к стойкам."
+        ),
+
+        WarmupExercise(
+            "wrist_rocks",
+            "Переносы веса на кисти",
+            30,
+            "Плечи проходят над ладонями."
+        ),
+
+        WarmupExercise(
+            "scap_pushups",
+            "Отжимания лопатками",
+            30,
+            "Руки прямые, работают только лопатки."
+        ),
+
+        WarmupExercise(
+            "inchworms",
+            "Червячок",
+            30,
+            "Пройди руками до планки и вернись."
+        ),
+
+        WarmupExercise(
+            "hip_circles",
+            "Круги тазом",
+            40,
+            "Большая амплитуда без рывков."
+        )
     )
 
-    private val warmupC = listOf(
-        WarmupExercise("slow_box", "Slow Box", 30, "Лёгкая работа руками и корпусом."),
-        WarmupExercise("shoulder_front", "Круги плечами вперёд", 25, "Постепенно увеличивай амплитуду."),
-        WarmupExercise("shoulder_back", "Круги плечами назад", 25, "Контролируй движение лопаток."),
-        WarmupExercise("wrist_circles", "Круги кистями", 30, "Плавно в обе стороны."),
-        WarmupExercise("wrist_rocks", "Переносы на кисти", 30, "Мягкая загрузка ладоней."),
-        WarmupExercise("scap_pushups", "Scapular Push-ups", 30, "Активное выталкивание плеч."),
-        WarmupExercise("inchworms", "Inchworms", 30, "Плечи, корпус, задняя линия ног."),
-        WarmupExercise("hip_circles", "Hip Circles", 40, "Плавные круги в обе стороны.")
+
+    private val warmupPRESS = listOf(
+
+        WarmupExercise(
+            "wrist_circles",
+            "Круги кистями",
+            30,
+            "Разогрев запястий."
+        ),
+
+        WarmupExercise(
+            "wrist_rocks",
+            "Переносы веса на кисти",
+            30,
+            "Подготовка к нагрузке."
+        ),
+
+        WarmupExercise(
+            "shoulder_circles",
+            "Круги плечами",
+            30,
+            "Мобильность плеч."
+        ),
+
+        WarmupExercise(
+            "leg_raise",
+            "Подъёмы прямых ног",
+            30,
+            "Активная компрессия."
+        ),
+
+        WarmupExercise(
+            "hip_circles",
+            "Круги тазом",
+            40,
+            "Мобильность таза."
+        )
     )
+
+
+    private val warmupHSPU = listOf(
+
+        WarmupExercise(
+            "shoulder_front",
+            "Круги руками вперёд",
+            30,
+            "Увеличиваем амплитуду."
+        ),
+
+        WarmupExercise(
+            "shoulder_back",
+            "Круги руками назад",
+            30,
+            "Контроль лопаток."
+        ),
+
+        WarmupExercise(
+            "wrist_rocks",
+            "Переносы на кисти",
+            30,
+            "Постепенная загрузка."
+        ),
+
+        WarmupExercise(
+            "scap_pushups",
+            "Отжимания лопатками",
+            30,
+            "Активные плечи."
+        ),
+
+        WarmupExercise(
+            "wall_hold",
+            "Стойка у стены",
+            30,
+            "Лёгкая активация."
+        )
+    )
+
+
+    private val warmupStretch = listOf(
+
+        WarmupExercise(
+            "front_swings",
+            "Махи ногами вперёд",
+            30,
+            "Контролируемая амплитуда."
+        ),
+
+        WarmupExercise(
+            "side_swings",
+            "Махи ногами в сторону",
+            30,
+            "Не разворачивай таз."
+        ),
+
+        WarmupExercise(
+            "back_swings",
+            "Махи ногами назад",
+            30,
+            "Работа ягодиц."
+        ),
+
+        WarmupExercise(
+            "hip_circles",
+            "Круги тазом",
+            40,
+            "Подготовка тазобедренных."
+        ),
+
+        WarmupExercise(
+            "deep_squat",
+            "Глубокий присед",
+            45,
+            "Расслабление таза."
+        ),
+
+        WarmupExercise(
+            "frog",
+            "Лягушка",
+            45,
+            "Подготовка приводящих."
+        )
+    )
+
+
+    private val warmupLight = listOf(
+
+        WarmupExercise(
+            "breathing",
+            "Дыхание",
+            60,
+            "Расслабь тело."
+        ),
+
+        WarmupExercise(
+            "cat_cow",
+            "Кошка-корова",
+            40,
+            "Мягкая работа позвоночника."
+        ),
+
+        WarmupExercise(
+            "hip_mobility",
+            "Мобильность таза",
+            60,
+            "Без боли и рывков."
+        )
+    )
+     // ==========================
+    // A — OAHS
+    // ==========================
 
     val A = WorkoutTemplate(
         code = "A",
-        title = "One-arm + Planche",
-        subtitle = "Техника, баланс и горизонт",
-        warmup = warmupA,
+        title = "OAHS",
+        subtitle = "Стойка на одной + горизонт",
+        warmup = warmupOAHS,
+
         exercises = listOf(
-            MainExercise("free_oahs", "Свободная стойка на одной", ExerciseUnit.SECONDS, 3, 0.0, 10.0, 45, SideMode.BOTH_ALTERNATING, "3 максимальные попытки на каждую руку."),
-            MainExercise("finger_oahs", "Finger Assisted OAHS", ExerciseUnit.SECONDS, 2, 8.0, 15.0, 45, SideMode.BOTH_ALTERNATING),
-            MainExercise("straddle_planche", "Straddle Planche", ExerciseUnit.SECONDS, 4, 6.0, 10.0, 90),
-            MainExercise("planche_lean", "Planche Lean", ExerciseUnit.SECONDS, 2, 15.0, 20.0, 60),
-            MainExercise("hs_hip_rotation", "Ротация таза", ExerciseUnit.REPS, 2, 4.0, 5.0, 45, SideMode.BOTH_ALTERNATING),
-            MainExercise("straddle_leg_raise", "Straddle Leg Raise", ExerciseUnit.REPS, 2, 8.0, 12.0, 45)
+
+            MainExercise(
+                "free_oahs",
+                "Свободная стойка на одной",
+                ExerciseUnit.SECONDS,
+                3,
+                0.0,
+                10.0,
+                45,
+                SideMode.BOTH_ALTERNATING,
+                "Максимальные попытки на каждую руку.",
+                "free_oahs_loop.mp4"
+            ),
+
+            MainExercise(
+                "finger_oahs",
+                "OAHS с опорой пальцами",
+                ExerciseUnit.SECONDS,
+                3,
+                8.0,
+                15.0,
+                45,
+                SideMode.BOTH_ALTERNATING,
+                "Минимальная помощь пальцами.",
+                "finger_oahs_loop.mp4"
+            ),
+
+            MainExercise(
+                "hip_rotation",
+                "Ротация таза в стойке",
+                ExerciseUnit.REPS,
+                2,
+                4.0,
+                6.0,
+                45,
+                SideMode.BOTH_ALTERNATING,
+                "Контролируй линию тела."
+            ),
+
+            MainExercise(
+                "straddle_planche",
+                "Straddle Planche",
+                ExerciseUnit.SECONDS,
+                4,
+                6.0,
+                10.0,
+                90,
+                SideMode.NONE,
+                "Плечи впереди кистей."
+            ),
+
+            MainExercise(
+                "planche_lean",
+                "Planche Lean",
+                ExerciseUnit.SECONDS,
+                3,
+                15.0,
+                25.0,
+                60,
+                SideMode.NONE,
+                "Подготовка к планше."
+            ),
+
+            MainExercise(
+                "straddle_leg_raise",
+                "Подъёмы ног в стреддле",
+                ExerciseUnit.REPS,
+                2,
+                8.0,
+                12.0,
+                45,
+                SideMode.NONE,
+                "Активная компрессия."
+            )
         )
     )
+
+
+
+    // ==========================
+    // B — PRESS
+    // ==========================
 
     val B = WorkoutTemplate(
         code = "B",
-        title = "Press + Compression",
-        subtitle = "Спичаг, L/V-sit и активная гибкость",
-        warmup = warmupB,
+        title = "PRESS",
+        subtitle = "Спичаг + компрессия",
+        warmup = warmupPRESS,
+
         exercises = listOf(
-            MainExercise("press_low_static", "Нижняя фаза спичага", ExerciseUnit.SECONDS, 3, 10.0, 20.0, 60),
-            MainExercise("press_jump", "Выход в стойку с прямыми ногами", ExerciseUnit.REPS, 3, 3.0, 5.0, 60),
-            MainExercise("negative_press", "Негативный спичаг", ExerciseUnit.REPS, 3, 1.0, 2.0, 75),
-            MainExercise("lv_sit", "L-Sit / V-Sit", ExerciseUnit.SECONDS, 3, 10.0, 20.0, 60),
-            MainExercise("straddle_compression", "Straddle Compression", ExerciseUnit.REPS, 2, 10.0, 15.0, 45)
+
+            MainExercise(
+                "press_low_static",
+                "Нижняя позиция спичага",
+                ExerciseUnit.SECONDS,
+                3,
+                10.0,
+                20.0,
+                60,
+                note = "Контроль плеч и таза."
+            ),
+
+            MainExercise(
+                "press_jump",
+                "Выход в стойку прямыми ногами",
+                ExerciseUnit.REPS,
+                3,
+                3.0,
+                5.0,
+                60,
+                note = "Без сгибания коленей."
+            ),
+
+            MainExercise(
+                "negative_press",
+                "Негативный спичаг",
+                ExerciseUnit.REPS,
+                3,
+                1.0,
+                3.0,
+                75,
+                note = "Медленное опускание."
+            ),
+
+            MainExercise(
+                "l_sit",
+                "L-Sit",
+                ExerciseUnit.SECONDS,
+                3,
+                10.0,
+                20.0,
+                60,
+                note = "Колени прямые."
+            ),
+
+            MainExercise(
+                "v_sit",
+                "V-Sit",
+                ExerciseUnit.SECONDS,
+                3,
+                8.0,
+                15.0,
+                60,
+                note = "Таз подкручен."
+            ),
+
+            MainExercise(
+                "compression",
+                "Компрессия",
+                ExerciseUnit.REPS,
+                3,
+                10.0,
+                15.0,
+                45,
+                note = "Подъём ног за счёт таза."
+            )
         )
     )
+        // ==========================
+    // C — HSPU
+    // ==========================
 
     val C = WorkoutTemplate(
         code = "C",
-        title = "OAHS Control + Strength",
-        subtitle = "Контроль одной руки, HSPU и пружинные блоки",
-        warmup = warmupC,
+        title = "HSPU",
+        subtitle = "Сила стойки",
+        warmup = warmupHSPU,
+
         exercises = listOf(
-            MainExercise("finger_oahs", "Finger OAHS", ExerciseUnit.SECONDS, 2, 8.0, 15.0, 45, SideMode.BOTH_ALTERNATING),
-            MainExercise("controlled_release", "Controlled Release", ExerciseUnit.REPS, 3, 1.0, 1.0, 45, SideMode.BOTH_ALTERNATING, "Смещение → отпускание 1–3 сек → контролируемый возврат."),
-            MainExercise("hs_hip_rotation", "Ротация таза", ExerciseUnit.REPS, 2, 5.0, 5.0, 45, SideMode.BOTH_ALTERNATING),
-            MainExercise("hspu", "HSPU", ExerciseUnit.REPS, 3, 3.0, 5.0, 90),
-            MainExercise("spring_blocks", "Стойка на пружинных блоках", ExerciseUnit.SECONDS, 5, 5.0, 10.0, 60, note = "Пока только две руки. Без переносов веса."),
-            MainExercise("active_straddle", "Active Straddle", ExerciseUnit.REPS, 2, 8.0, 8.0, 45, SideMode.BOTH_ALTERNATING)
+
+            MainExercise(
+                "wall_handstand",
+                "Стойка у стены",
+                ExerciseUnit.SECONDS,
+                3,
+                30.0,
+                45.0,
+                45,
+                note = "Линия тела и активные плечи."
+            ),
+
+            MainExercise(
+                "finger_oahs",
+                "OAHS с опорой пальцами",
+                ExerciseUnit.SECONDS,
+                2,
+                8.0,
+                15.0,
+                45,
+                SideMode.BOTH_ALTERNATING,
+                "Контроль переноса веса."
+            ),
+
+            MainExercise(
+                "controlled_release",
+                "Контролируемый отпуск",
+                ExerciseUnit.REPS,
+                3,
+                1.0,
+                3.0,
+                60,
+                SideMode.BOTH_ALTERNATING,
+                "Перенос веса → отпускание руки → возврат."
+            ),
+
+            MainExercise(
+                "hspu",
+                "HSPU — отжимания в стойке",
+                ExerciseUnit.REPS,
+                3,
+                3.0,
+                5.0,
+                90,
+                note = "Контролируемая амплитуда."
+            ),
+
+            MainExercise(
+                "spring_blocks",
+                "Стойка на пружинных блоках",
+                ExerciseUnit.SECONDS,
+                5,
+                5.0,
+                10.0,
+                60,
+                note = "Пока только две руки. Работа на баланс."
+            ),
+
+            MainExercise(
+                "active_straddle",
+                "Активный стреддл",
+                ExerciseUnit.SECONDS,
+                3,
+                10.0,
+                15.0,
+                45,
+                note = "Сила в конечной амплитуде."
+            )
         )
     )
 
-    val LIGHT = WorkoutTemplate(
-        code = "LIGHT",
-        title = "Лёгкий день",
-        subtitle = "Восстановление и подвижность",
-        warmup = warmupB.take(5),
+
+
+    // ==========================
+    // D — STRETCH
+    // ==========================
+
+    val D = WorkoutTemplate(
+        code = "D",
+        title = "STRETCH",
+        subtitle = "Шпагаты + активная гибкость",
+        warmup = warmupStretch,
+
         exercises = listOf(
-            MainExercise("easy_compression", "Лёгкая Compression", ExerciseUnit.REPS, 2, 8.0, 10.0, 30),
-            MainExercise("mobility", "Мобильность", ExerciseUnit.SECONDS, 3, 30.0, 30.0, 15)
+
+            MainExercise(
+                "leg_hold_front",
+                "Удержание ноги вперёд",
+                ExerciseUnit.SECONDS,
+                1,
+                40.0,
+                40.0,
+                30,
+                SideMode.BOTH_ALTERNATING,
+                "Правая и левая сторона."
+            ),
+
+            MainExercise(
+                "leg_hold_side",
+                "Удержание ноги в сторону",
+                ExerciseUnit.SECONDS,
+                1,
+                40.0,
+                40.0,
+                30,
+                SideMode.BOTH_ALTERNATING,
+                "Контроль таза."
+            ),
+
+            MainExercise(
+                "leg_hold_back",
+                "Удержание ноги назад",
+                ExerciseUnit.SECONDS,
+                1,
+                40.0,
+                40.0,
+                30,
+                SideMode.BOTH_ALTERNATING,
+                "Работа ягодичных."
+            ),
+
+            MainExercise(
+                "front_lunge",
+                "Выпад с раскрытием таза",
+                ExerciseUnit.SECONDS,
+                2,
+                45.0,
+                45.0,
+                45,
+                SideMode.BOTH_ALTERNATING
+            ),
+
+            MainExercise(
+                "frog_stretch",
+                "Лягушка",
+                ExerciseUnit.SECONDS,
+                3,
+                40.0,
+                60.0,
+                60,
+                note = "Поперечный шпагат."
+            ),
+
+            MainExercise(
+                "half_split",
+                "Полушпагат",
+                ExerciseUnit.SECONDS,
+                2,
+                45.0,
+                60.0,
+                60,
+                SideMode.BOTH_ALTERNATING
+            ),
+
+            MainExercise(
+                "front_split",
+                "Продольный шпагат",
+                ExerciseUnit.SECONDS,
+                1,
+                60.0,
+                90.0,
+                90,
+                SideMode.BOTH_ALTERNATING,
+                "Правая и левая сторона."
+            ),
+
+            MainExercise(
+                "middle_split",
+                "Поперечный шпагат",
+                ExerciseUnit.SECONDS,
+                1,
+                60.0,
+                90.0,
+                90,
+                note = "Без боли, контролируемое углубление."
+            ),
+
+            MainExercise(
+                "active_split",
+                "Активный шпагат",
+                ExerciseUnit.SECONDS,
+                3,
+                10.0,
+                15.0,
+                45,
+                note = "Удержание силой."
+            )
         )
     )
+
+
+
+    // ==========================
+    // LIGHT — восстановление
+    // ==========================
+
+    val LIGHT = WorkoutTemplate(
+        code = "LIGHT",
+        title = "LIGHT",
+        subtitle = "Восстановление и мобильность",
+        warmup = warmupLight,
+
+        exercises = listOf(
+
+            MainExercise(
+                "wrist_mobility",
+                "Мобильность кистей",
+                ExerciseUnit.SECONDS,
+                2,
+                30.0,
+                40.0,
+                20
+            ),
+
+            MainExercise(
+                "shoulder_mobility",
+                "Мобильность плеч",
+                ExerciseUnit.SECONDS,
+                2,
+                40.0,
+                60.0,
+                30
+            ),
+
+            MainExercise(
+                "ninety_ninety",
+                "90/90 для таза",
+                ExerciseUnit.SECONDS,
+                2,
+                60.0,
+                60.0,
+                30,
+                SideMode.BOTH_ALTERNATING
+            ),
+
+            MainExercise(
+                "pigeon",
+                "Поза голубя",
+                ExerciseUnit.SECONDS,
+                2,
+                45.0,
+                60.0,
+                30,
+                SideMode.BOTH_ALTERNATING
+            ),
+
+            MainExercise(
+                "deep_squat_hold",
+                "Глубокий присед",
+                ExerciseUnit.SECONDS,
+                2,
+                60.0,
+                60.0,
+                30
+            ),
+
+            MainExercise(
+                "breathing",
+                "Расслабление и дыхание",
+                ExerciseUnit.SECONDS,
+                1,
+                180.0,
+                180.0,
+                0
+            )
+        )
+    )
+        // ==========================
+    // ПОДПИСИ ДНЕЙ
+    // ==========================
+
+    fun mainFocus(code: String): String = when (code) {
+        "A" -> "OAHS"
+        "B" -> "PRESS"
+        "C" -> "HSPU"
+        "D" -> "STRETCH"
+        "LIGHT" -> "Восстановление"
+        "REST" -> "Отдых"
+        else -> "Тренировка"
+    }
+
+
+    fun description(code: String): String = when (code) {
+        "A" -> "Стойка на одной + горизонт"
+        "B" -> "Спичаг + компрессия"
+        "C" -> "Сила стойки"
+        "D" -> "Шпагаты + активная гибкость"
+        "LIGHT" -> "Мобильность и восстановление"
+        "REST" -> "Полный отдых"
+        else -> ""
+    }
+
+
+    // ==========================
+    // ПОИСК ТРЕНИРОВКИ
+    // ==========================
 
     fun byCode(code: String): WorkoutTemplate? = when (code) {
         "A" -> A
         "B" -> B
         "C" -> C
+        "D" -> D
         "LIGHT" -> LIGHT
         else -> null
     }
