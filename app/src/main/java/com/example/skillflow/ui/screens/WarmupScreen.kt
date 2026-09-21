@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,11 +33,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.skillflow.model.SideMode
+import com.example.skillflow.model.WarmupExercise
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.components.ExerciseVideo
 import kotlinx.coroutines.delay
 
 private enum class WarmupPhase { READY, PREP, WORK, DONE }
+
+private data class WarmupStep(
+    val exercise: WarmupExercise,
+    val side: String? = null
+)
+
+private fun buildWarmupPlan(workout: WorkoutTemplate): List<WarmupStep> = buildList {
+    workout.warmup.forEach { exercise ->
+        if (exercise.sideMode == SideMode.BOTH_ALTERNATING) {
+            add(WarmupStep(exercise, "R"))
+            add(WarmupStep(exercise, "L"))
+        } else {
+            add(WarmupStep(exercise))
+        }
+    }
+}
 
 private fun formatTotalTime(seconds: Long): String {
     val h = seconds / 3600
@@ -47,14 +66,22 @@ private fun formatTotalTime(seconds: Long): String {
 
 @Composable
 fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () -> Unit) {
+    val plan = remember(workout.code) { buildWarmupPlan(workout) }
+
     var index by rememberSaveable { mutableIntStateOf(0) }
-    var phase by rememberSaveable { mutableStateOf(WarmupPhase.READY) }
+    var phase by rememberSaveable { mutableStateOf(if (plan.isEmpty()) WarmupPhase.DONE else WarmupPhase.READY) }
     var remaining by rememberSaveable { mutableIntStateOf(5) }
     var paused by rememberSaveable { mutableStateOf(false) }
     var trainingStartedAt by rememberSaveable { mutableLongStateOf(0L) }
     var totalSeconds by remember { mutableLongStateOf(0L) }
 
-    val current = workout.warmup.getOrNull(index)
+    val current = plan.getOrNull(index)
+    val previous = plan.getOrNull(index - 1)
+    val isSideSwitch = phase == WarmupPhase.PREP &&
+        previous != null &&
+        current != null &&
+        previous.exercise.id == current.exercise.id &&
+        previous.side != current.side
 
     LaunchedEffect(trainingStartedAt) {
         while (trainingStartedAt > 0L) {
@@ -65,29 +92,41 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
 
     LaunchedEffect(phase, index, paused) {
         if (paused || phase == WarmupPhase.READY || phase == WarmupPhase.DONE) return@LaunchedEffect
+
         while (!paused && remaining > 0) {
             delay(1000)
             remaining -= 1
         }
+
         if (paused) return@LaunchedEffect
+
         if (remaining <= 0) {
-            if (phase == WarmupPhase.PREP) {
-                phase = WarmupPhase.WORK
-                remaining = current?.seconds ?: 0
-            } else if (phase == WarmupPhase.WORK) {
-                if (index >= workout.warmup.lastIndex) {
-                    phase = WarmupPhase.DONE
-                } else {
-                    index += 1
-                    phase = WarmupPhase.PREP
-                    remaining = 5
+            when (phase) {
+                WarmupPhase.PREP -> {
+                    phase = WarmupPhase.WORK
+                    remaining = current?.exercise?.seconds ?: 0
                 }
+
+                WarmupPhase.WORK -> {
+                    if (index >= plan.lastIndex) {
+                        phase = WarmupPhase.DONE
+                    } else {
+                        index += 1
+                        phase = WarmupPhase.PREP
+                        remaining = 5
+                    }
+                }
+
+                else -> Unit
             }
         }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(
@@ -107,9 +146,13 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
             }
         }
 
-        Text("${(index + 1).coerceAtMost(workout.warmup.size)} из ${workout.warmup.size}")
+        Text("${(index + 1).coerceAtMost(plan.size)} из ${plan.size}")
         LinearProgressIndicator(
-            progress = { if (workout.warmup.isEmpty()) 0f else ((index + if (phase == WarmupPhase.WORK || phase == WarmupPhase.DONE) 1f else 0f) / workout.warmup.size).coerceIn(0f, 1f) },
+            progress = {
+                if (plan.isEmpty()) 1f
+                else ((index + if (phase == WarmupPhase.WORK || phase == WarmupPhase.DONE) 1f else 0f) / plan.size)
+                    .coerceIn(0f, 1f)
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -123,12 +166,17 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         Text("Разминка завершена", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Общее время продолжает идти и не сбросится при переходе к основной части.")
                         Button(
-                            onClick = { onDone(trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()) },
+                            onClick = {
+                                onDone(trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis())
+                            },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Основная тренировка") }
+                        ) {
+                            Text("Основная тренировка")
+                        }
                     }
                 }
             }
+
             else -> if (current != null) {
                 Box(
                     modifier = Modifier
@@ -138,12 +186,26 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         .padding(8.dp)
                 ) {
                     ExerciseVideo(
-                        videoAsset = current.videoAsset,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+                        videoAsset = current.exercise.videoAsset,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(18.dp))
                     )
                 }
-                Text(current.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(current.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                Text(
+                    buildString {
+                        append(current.exercise.name)
+                        current.side?.let {
+                            append(if (it == "R") " · правая" else " · левая")
+                        }
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(current.exercise.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -152,7 +214,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         Text(
                             when (phase) {
                                 WarmupPhase.READY -> "Готовы?"
-                                WarmupPhase.PREP -> "Приготовьтесь"
+                                WarmupPhase.PREP -> if (isSideSwitch) "Смена стороны" else "Приготовьтесь"
                                 WarmupPhase.WORK -> "Работа"
                                 else -> ""
                             },
@@ -171,8 +233,16 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         )
                     }
                 }
-                val next = workout.warmup.getOrNull(index + 1)
-                Text("Следующее: ${next?.name ?: "основная тренировка"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                val next = plan.getOrNull(index + 1)
+                val nextLabel = next?.let {
+                    buildString {
+                        append(it.exercise.name)
+                        it.side?.let { side -> append(if (side == "R") " · правая" else " · левая") }
+                    }
+                } ?: "основная тренировка"
+
+                Text("Следующее: $nextLabel", color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (phase == WarmupPhase.READY) {
@@ -184,22 +254,37 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                                 remaining = 5
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Начать разминку") }
+                        ) {
+                            Text("Начать разминку")
+                        }
                     } else {
-                        OutlinedButton(onClick = { paused = !paused }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { paused = !paused },
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text(if (paused) "Продолжить" else "Пауза")
                         }
                         OutlinedButton(
                             onClick = {
-                                if (index >= workout.warmup.lastIndex) phase = WarmupPhase.DONE
-                                else { index += 1; phase = WarmupPhase.PREP; remaining = 5 }
+                                if (index >= plan.lastIndex) {
+                                    phase = WarmupPhase.DONE
+                                } else {
+                                    index += 1
+                                    phase = WarmupPhase.PREP
+                                    remaining = 5
+                                }
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("Следующее") }
+                        ) {
+                            Text("Следующее")
+                        }
                     }
                 }
             }
         }
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Назад") }
+
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("Назад")
+        }
     }
 }

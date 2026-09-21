@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,6 +76,8 @@ fun WorkoutScreen(
     var position by remember { mutableIntStateOf(0) }
     var sessionId by remember { mutableLongStateOf(0L) }
     var timerRunning by remember { mutableStateOf(false) }
+    var prepRunning by remember { mutableStateOf(false) }
+    var prepRemaining by remember { mutableIntStateOf(3) }
     var rawTenths by remember { mutableIntStateOf(0) }
     var showResult by remember { mutableStateOf(false) }
     var actual by remember { mutableDoubleStateOf(0.0) }
@@ -99,6 +102,19 @@ fun WorkoutScreen(
         }
     }
 
+    LaunchedEffect(prepRunning) {
+        if (prepRunning) {
+            prepRemaining = 3
+            while (prepRemaining > 0) {
+                delay(1000)
+                prepRemaining -= 1
+            }
+            rawTenths = 0
+            prepRunning = false
+            timerRunning = true
+        }
+    }
+
     LaunchedEffect(timerRunning) {
         while (timerRunning) {
             delay(100)
@@ -115,13 +131,17 @@ fun WorkoutScreen(
             restRunning = false
             position += 1
             rawTenths = 0
+            prepRemaining = 3
             savedCurrent = false
         }
     }
 
     if (item == null) {
         Column(
-            Modifier.fillMaxSize().padding(20.dp),
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text("Тренировка завершена", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -145,6 +165,7 @@ fun WorkoutScreen(
     }
 
     fun openResult() {
+        prepRunning = false
         timerRunning = false
         val raw = rawTenths / 10.0
         actual = when (item.exercise.unit) {
@@ -157,7 +178,10 @@ fun WorkoutScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(
@@ -220,6 +244,7 @@ fun WorkoutScreen(
                         restRunning = false
                         position += 1
                         rawTenths = 0
+                        prepRemaining = 3
                         savedCurrent = false
                     }
                 },
@@ -235,15 +260,51 @@ fun WorkoutScreen(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(String.format("%.1f", rawTenths / 10.0), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (prepRunning) {
+                            Text(
+                                "Приготовьтесь",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                prepRemaining.toString(),
+                                style = MaterialTheme.typography.displayLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Text(
+                                String.format("%.1f", rawTenths / 10.0),
+                                style = MaterialTheme.typography.displayLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
                 Button(
                     onClick = {
-                        if (!timerRunning) { rawTenths = 0; timerRunning = true }
-                        else openResult()
+                        when {
+                            timerRunning -> openResult()
+                            !prepRunning -> {
+                                rawTenths = 0
+                                prepRemaining = 3
+                                prepRunning = true
+                            }
+                        }
                     },
+                    enabled = !prepRunning,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (timerRunning) "Завершить подход" else "Запустить таймер") }
+                ) {
+                    Text(
+                        when {
+                            prepRunning -> "Приготовьтесь…"
+                            timerRunning -> "Завершить подход"
+                            else -> "Запустить таймер"
+                        }
+                    )
+                }
             } else {
                 Button(onClick = { openResult() }, modifier = Modifier.fillMaxWidth()) { Text("Подход выполнен") }
             }

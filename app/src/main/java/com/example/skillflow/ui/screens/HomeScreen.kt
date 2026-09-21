@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +69,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -177,19 +179,38 @@ fun HomeScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     WorkoutCatalog.cycle.forEachIndexed { index, item ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .clip(CircleShape)
-                                .background(if (index == cycleIndex) MaterialTheme.colorScheme.primary else Color.White),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                when (item) { "LIGHT" -> "L"; "REST" -> "○"; else -> item },
-                                color = if (index == cycleIndex) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
+                                when (item) {
+                                    "A" -> "OAHS"
+                                    "B" -> "PRESS"
+                                    "C" -> "HSPU"
+                                    "D" -> "STRETCH"
+                                    else -> ""
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (index == cycleIndex) MaterialTheme.colorScheme.primary else Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    when (item) { "LIGHT" -> "L"; "REST" -> "○"; else -> item },
+                                    color = if (index == cycleIndex) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
