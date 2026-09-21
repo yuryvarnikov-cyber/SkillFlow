@@ -9,7 +9,8 @@ data class WarmupExercise(
     val name: String,
     val seconds: Int,
     val hint: String,
-    val videoAsset: String? = null
+    val videoAsset: String? = null,
+    val sideMode: SideMode = SideMode.NONE
 )
 
 data class MainExercise(
@@ -184,21 +185,24 @@ object WorkoutCatalog {
             "front_swings",
             "Махи ногами вперёд",
             30,
-            "Контролируемая амплитуда."
+            "Контролируемая амплитуда.",
+            sideMode = SideMode.BOTH_ALTERNATING
         ),
 
         WarmupExercise(
             "side_swings",
             "Махи ногами в сторону",
             30,
-            "Не разворачивай таз."
+            "Не разворачивай таз.",
+            sideMode = SideMode.BOTH_ALTERNATING
         ),
 
         WarmupExercise(
             "back_swings",
             "Махи ногами назад",
             30,
-            "Работа ягодиц."
+            "Работа ягодиц.",
+            sideMode = SideMode.BOTH_ALTERNATING
         ),
 
         WarmupExercise(
@@ -361,25 +365,36 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
-                "press_jump",
-                "Выход в стойку прямыми ногами",
+                "press_lean",
+                "Press Lean — отрыв таза из стреддла",
                 ExerciseUnit.REPS,
                 3,
                 3.0,
                 5.0,
                 60,
-                note = "Без сгибания коленей."
+                note = "Перенеси вес на руки и оторви таз/стопы настолько, насколько получается. Не пытайся сразу выйти в стойку."
             ),
 
             MainExercise(
                 "negative_press",
-                "Негативный спичаг",
+                "Частичный негативный спичаг",
                 ExerciseUnit.REPS,
                 3,
                 1.0,
-                3.0,
+                2.0,
                 75,
-                note = "Медленное опускание."
+                note = "Из стойки медленно опускай ноги в стреддле только до точки, где сохраняешь контроль. Не обязательно доходить до пола."
+            ),
+
+            MainExercise(
+                "v_sit",
+                "V-Sit",
+                ExerciseUnit.SECONDS,
+                3,
+                5.0,
+                10.0,
+                60,
+                note = "Сложный элемент — выполняй до L-Sit, пока свежий. Таз подкручен."
             ),
 
             MainExercise(
@@ -391,17 +406,6 @@ object WorkoutCatalog {
                 20.0,
                 60,
                 note = "Колени прямые."
-            ),
-
-            MainExercise(
-                "v_sit",
-                "V-Sit",
-                ExerciseUnit.SECONDS,
-                3,
-                8.0,
-                15.0,
-                60,
-                note = "Таз подкручен."
             ),
 
             MainExercise(
