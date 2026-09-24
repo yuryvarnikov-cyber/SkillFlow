@@ -48,11 +48,16 @@ private data class WarmupStep(
 
 private fun buildWarmupPlan(workout: WorkoutTemplate): List<WarmupStep> = buildList {
     workout.warmup.forEach { exercise ->
-        if (exercise.sideMode == SideMode.BOTH_ALTERNATING) {
-            add(WarmupStep(exercise, "R"))
-            add(WarmupStep(exercise, "L"))
-        } else {
-            add(WarmupStep(exercise))
+        when (exercise.sideMode) {
+            SideMode.BOTH_ALTERNATING -> {
+                add(WarmupStep(exercise, "R"))
+                add(WarmupStep(exercise, "L"))
+            }
+            SideMode.BOTH_DIRECTIONS -> {
+                add(WarmupStep(exercise.copy(seconds = exercise.seconds / 2), "CW"))
+                add(WarmupStep(exercise.copy(seconds = exercise.seconds - exercise.seconds / 2), "CCW"))
+            }
+            SideMode.NONE -> add(WarmupStep(exercise))
         }
     }
 }
@@ -198,7 +203,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                     buildString {
                         append(current.exercise.name)
                         current.side?.let {
-                            append(if (it == "R") " · правая" else " · левая")
+                            append(when (it) { "R" -> " · правая"; "L" -> " · левая"; "CW" -> " · по часовой стрелке"; else -> " · против часовой стрелки" })
                         }
                     },
                     style = MaterialTheme.typography.headlineSmall,
@@ -214,7 +219,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         Text(
                             when (phase) {
                                 WarmupPhase.READY -> "Готовы?"
-                                WarmupPhase.PREP -> if (isSideSwitch) "Смена стороны" else "Приготовьтесь"
+                                WarmupPhase.PREP -> if (isSideSwitch) "Смена стороны / направления" else "Приготовьтесь"
                                 WarmupPhase.WORK -> "Работа"
                                 else -> ""
                             },
@@ -238,7 +243,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                 val nextLabel = next?.let {
                     buildString {
                         append(it.exercise.name)
-                        it.side?.let { side -> append(if (side == "R") " · правая" else " · левая") }
+                        it.side?.let { side -> append(when (side) { "R" -> " · правая"; "L" -> " · левая"; "CW" -> " · по часовой стрелке"; else -> " · против часовой стрелки" }) }
                     }
                 } ?: "основная тренировка"
 
