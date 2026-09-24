@@ -305,15 +305,15 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
-                "straddle_planche",
-                "Straddle Planche",
+                "advanced_tuck_planche",
+                "Advanced Tuck Planche",
                 ExerciseUnit.SECONDS,
                 3,
                 6.0,
                 10.0,
                 90,
                 SideMode.NONE,
-                "Плечи впереди кистей."
+                "Упор на прямых руках: плечи подай вперёд за кисти, колени согни и отведи немного от груди, спину держи почти параллельно полу. Держи положение без касания стопами пола; заканчивай подход, когда теряешь контроль или сгибаешь локти."
             ),
 
             MainExercise(
