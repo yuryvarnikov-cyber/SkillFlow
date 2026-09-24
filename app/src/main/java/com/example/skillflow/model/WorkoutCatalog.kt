@@ -389,10 +389,21 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
+                "l_sit",
+                "Удержание L-угла",
+                ExerciseUnit.SECONDS,
+                2,
+                10.0,
+                20.0,
+                60,
+                note = "Держи руки прямыми и ноги поднятыми. Не продолжай удержание, если теряешь положение."
+            ),
+
+            MainExercise(
                 "l_sit_shrugs",
                 "Шраги в L-угле",
                 ExerciseUnit.REPS,
-                3,
+                1,
                 5.0,
                 8.0,
                 60,
