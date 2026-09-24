@@ -31,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.skillflow.data.SetResultEntity
@@ -169,7 +172,7 @@ fun WorkoutScreen(
         timerRunning = false
         val raw = rawTenths / 10.0
         actual = when (item.exercise.unit) {
-            ExerciseUnit.SECONDS -> round(raw * 2.0) / 2.0
+            ExerciseUnit.SECONDS -> round(raw)
             ExerciseUnit.REPS -> item.exercise.targetMin
         }
         rest = item.exercise.restSeconds
@@ -314,7 +317,7 @@ fun WorkoutScreen(
     }
 
     if (showResult) {
-        val step = if (item.exercise.unit == ExerciseUnit.SECONDS) 0.5 else 1.0
+        val swipeStepPx = with(LocalDensity.current) { 32.dp.toPx() }
         AlertDialog(
             onDismissRequest = {},
             title = { Text(if (item.exercise.unit == ExerciseUnit.SECONDS) "Фактический результат" else "Сколько повторений?") },
@@ -323,18 +326,46 @@ fun WorkoutScreen(
                     if (item.exercise.unit == ExerciseUnit.SECONDS) {
                         Text("Таймер показал ${String.format("%.1f", rawTenths / 10.0)} сек. Запиши реальный результат.")
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(onClick = { actual = (actual - step).coerceAtLeast(0.0) }) { Text("−") }
-                        Text(
-                            if (item.exercise.unit == ExerciseUnit.SECONDS) String.format("%.1f сек", actual) else "${actual.toInt()} повт",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(onClick = { actual += step }) { Text("+") }
+                    if (item.exercise.unit == ExerciseUnit.SECONDS) {
+                        var dragDistance = 0f
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .pointerInput(position, swipeStepPx) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dragDistance = 0f },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragDistance += dragAmount
+                                            while (dragDistance >= swipeStepPx) {
+                                                actual += 1.0
+                                                dragDistance -= swipeStepPx
+                                            }
+                                            while (dragDistance <= -swipeStepPx) {
+                                                actual = (actual - 1.0).coerceAtLeast(0.0)
+                                                dragDistance += swipeStepPx
+                                            }
+                                        }
+                                    )
+                                }
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("${actual.toInt()} сек", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                            Text("← меньше · свайп вправо +1 сек →", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(onClick = { actual = (actual - 1.0).coerceAtLeast(0.0) }) { Text("−") }
+                            Text("${actual.toInt()} повт", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { actual += 1.0 }) { Text("+") }
+                        }
                     }
                     Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
                 }
