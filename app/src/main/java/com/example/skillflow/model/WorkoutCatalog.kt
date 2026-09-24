@@ -293,18 +293,6 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
-                "hip_rotation",
-                "Ротация таза в стойке",
-                ExerciseUnit.REPS,
-                2,
-                4.0,
-                6.0,
-                45,
-                SideMode.BOTH_ALTERNATING,
-                "Контролируй линию тела."
-            ),
-
-            MainExercise(
                 "advanced_tuck_planche",
                 "Advanced Tuck Planche",
                 ExerciseUnit.SECONDS,
