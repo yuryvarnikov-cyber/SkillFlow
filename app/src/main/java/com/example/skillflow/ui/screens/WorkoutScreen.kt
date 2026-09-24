@@ -1,5 +1,6 @@
 package com.example.skillflow.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +45,8 @@ import com.example.skillflow.model.SideMode
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.MainViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.round
 
 private data class PlannedSet(val exercise: MainExercise, val setIndex: Int, val side: String?)
@@ -77,7 +81,9 @@ fun WorkoutScreen(
 ) {
     val plan = remember(workout.code) { buildPlan(workout) }
     var position by remember { mutableIntStateOf(0) }
-    var sessionId by remember { mutableLongStateOf(0L) }
+    val pendingResults = remember(workout.code) { mutableStateListOf<SetResultEntity>() }
+    val scope = rememberCoroutineScope()
+    var completing by remember { mutableStateOf(false) }
     var timerRunning by remember { mutableStateOf(false) }
     var prepRunning by remember { mutableStateOf(false) }
     var prepRemaining by remember { mutableIntStateOf(3) }
@@ -93,10 +99,7 @@ fun WorkoutScreen(
         trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
     }
     val item = plan.getOrNull(position)
-
-    LaunchedEffect(Unit) {
-        sessionId = vm.startSession(workout.code, effectiveStart)
-    }
+    BackHandler(enabled = completing) { }
 
     LaunchedEffect(effectiveStart) {
         while (true) {
@@ -157,10 +160,19 @@ fun WorkoutScreen(
             Text("В это время входят разминка, подходы, ввод результатов и отдых между подходами.")
             Button(
                 onClick = {
-                    vm.completeSession(sessionId, workout.code, effectiveStart)
-                    onComplete()
+                    if (!completing) {
+                        completing = true
+                        scope.launch {
+                            try {
+                                vm.completeWorkout(workout.code, effectiveStart, pendingResults.toList())
+                                onComplete()
+                            } finally {
+                                completing = false
+                            }
+                        }
+                    }
                 },
-                enabled = sessionId > 0L,
+                enabled = !completing,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Сохранить и завершить") }
         }
@@ -313,7 +325,7 @@ fun WorkoutScreen(
             }
         }
 
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
+        OutlinedButton(onClick = onBack, enabled = !completing, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
     }
 
     if (showResult) {
@@ -372,9 +384,9 @@ fun WorkoutScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.saveSetLater(
+                    pendingResults.add(
                         SetResultEntity(
-                            sessionId = sessionId,
+                            sessionId = 0L,
                             exerciseId = item.exercise.id,
                             exerciseName = item.exercise.name,
                             setIndex = item.setIndex,
