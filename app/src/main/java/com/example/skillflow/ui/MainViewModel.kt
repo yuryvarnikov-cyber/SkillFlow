@@ -31,6 +31,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
     }
 
+    suspend fun selectNextWorkout(code: String) {
+        val index = WorkoutCatalog.cycle.indexOf(code)
+        require(index >= 0) { "Unknown workout code: $code" }
+        val state = repo.state()
+        repo.updateState(state.copy(cycleIndex = index))
+    }
+
     fun markRestCycleDone() {
         viewModelScope.launch {
             val state = repo.state()
