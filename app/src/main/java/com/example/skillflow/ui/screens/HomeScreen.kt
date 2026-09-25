@@ -210,7 +210,7 @@ fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkillCard("OAHS", bestValue("free_oahs"), "сек", Modifier.weight(1f))
-                    SkillCard("Planche", bestValue("straddle_planche"), "сек", Modifier.weight(1f))
+                    SkillCard("Planche", bestValue("advanced_tuck_planche"), "сек", Modifier.weight(1f))
                     SkillCard("Press", bestValue("press_low_static"), "сек", Modifier.weight(1f))
                 }
             }
