@@ -221,8 +221,10 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                     fontWeight = FontWeight.Bold
                 )
                 Text(current.exercise.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
+            }
         }
+        }
+
         if (phase != WarmupPhase.DONE && current != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -298,9 +300,6 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         }
                     }
                 }
-            }
-        }
-
         }
 
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
