@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -131,6 +134,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -161,7 +165,14 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
             modifier = Modifier.fillMaxWidth()
         )
 
-        when (phase) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (phase) {
             WarmupPhase.DONE -> {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -194,7 +205,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         videoAsset = current.exercise.videoAsset,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f)
+                            .height(210.dp)
                             .clip(RoundedCornerShape(18.dp))
                     )
                 }
@@ -211,6 +222,8 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                 )
                 Text(current.exercise.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        }
+        if (phase != WarmupPhase.DONE && current != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -286,6 +299,8 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                     }
                 }
             }
+        }
+
         }
 
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
