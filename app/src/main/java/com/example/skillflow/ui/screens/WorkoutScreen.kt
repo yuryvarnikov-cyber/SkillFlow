@@ -378,7 +378,13 @@ fun WorkoutScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("${actual.toInt()} сек", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                            Text("← меньше · свайп вправо +1 сек →", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("← −1 с", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text("+1 с →", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     } else {
                         Row(
