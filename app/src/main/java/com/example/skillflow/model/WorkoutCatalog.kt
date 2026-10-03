@@ -270,7 +270,7 @@ object WorkoutCatalog {
                 "free_oahs",
                 "Свободная стойка на одной",
                 ExerciseUnit.SECONDS,
-                3,
+                2,
                 0.0,
                 10.0,
                 45,
@@ -280,10 +280,22 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
+                "advanced_tuck_planche",
+                "Advanced Tuck Planche",
+                ExerciseUnit.SECONDS,
+                3,
+                3.0,
+                6.0,
+                90,
+                SideMode.NONE,
+                "Упор на прямых руках: плечи подай вперёд за кисти, колени согни и отведи немного от груди, спину держи почти параллельно полу. Держи положение без касания стопами пола; заканчивай подход, когда теряешь контроль или сгибаешь локти."
+            ),
+
+            MainExercise(
                 "finger_oahs",
                 "OAHS с опорой пальцами",
                 ExerciseUnit.SECONDS,
-                3,
+                2,
                 8.0,
                 15.0,
                 45,
@@ -293,22 +305,10 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
-                "advanced_tuck_planche",
-                "Advanced Tuck Planche",
-                ExerciseUnit.SECONDS,
-                3,
-                6.0,
-                10.0,
-                90,
-                SideMode.NONE,
-                "Упор на прямых руках: плечи подай вперёд за кисти, колени согни и отведи немного от груди, спину держи почти параллельно полу. Держи положение без касания стопами пола; заканчивай подход, когда теряешь контроль или сгибаешь локти."
-            ),
-
-            MainExercise(
                 "planche_lean",
                 "Planche Lean",
                 ExerciseUnit.SECONDS,
-                3,
+                2,
                 15.0,
                 25.0,
                 60,
