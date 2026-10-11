@@ -190,8 +190,9 @@ fun WorkoutScreen(
             ExerciseUnit.SECONDS -> round(raw)
             ExerciseUnit.REPS -> item.exercise.targetMin
         }
-        rest = item.exercise.restSeconds
-        restRunning = true
+        val hasNextSet = position < plan.lastIndex
+        rest = if (hasNextSet) item.exercise.restSeconds else 0
+        restRunning = hasNextSet
         showResult = true
     }
 
@@ -397,7 +398,9 @@ fun WorkoutScreen(
                             OutlinedButton(onClick = { actual += 1.0 }) { Text("+") }
                         }
                     }
-                    Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
+                    if (position < plan.lastIndex) {
+                        Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
+                    }
                 }
             },
             confirmButton = {
