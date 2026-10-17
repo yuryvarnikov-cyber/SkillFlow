@@ -246,7 +246,7 @@ fun WorkoutScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Цель: ${item.exercise.targetMin.toInt()}–${item.exercise.targetMax.toInt()} ${if (item.exercise.unit == ExerciseUnit.SECONDS) "сек" else "повт"}"
+                    "Цель: ${item.exercise.targetMin.toInt()}${if (item.exercise.targetMin == item.exercise.targetMax) "" else "–${item.exercise.targetMax.toInt()}"} ${if (item.exercise.unit == ExerciseUnit.SECONDS) "сек" else "повт"}"
                 )
                 if (item.exercise.note.isNotBlank()) Text(item.exercise.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
