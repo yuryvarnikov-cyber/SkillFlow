@@ -2,7 +2,7 @@ package com.example.skillflow.model
 
 enum class ExerciseUnit { SECONDS, REPS }
 
-enum class SideMode { NONE, BOTH_ALTERNATING, BOTH_DIRECTIONS }
+enum class SideMode { NONE, BOTH_ALTERNATING, RIGHT_ONLY, LEFT_ONLY, BOTH_DIRECTIONS }
 
 data class WarmupExercise(
     val id: String,
@@ -267,16 +267,28 @@ object WorkoutCatalog {
         exercises = listOf(
 
             MainExercise(
-                "free_oahs",
-                "Свободная стойка на одной",
+                "free_oahs_right",
+                "Свободная стойка на правой",
                 ExerciseUnit.SECONDS,
                 2,
                 0.0,
                 10.0,
                 45,
-                SideMode.BOTH_ALTERNATING,
-                "Максимальные попытки на каждую руку.",
+                SideMode.RIGHT_ONLY,
+                "Попытки на правой руке; сохраняй активное плечо.",
                 "free_oahs_loop.mp4"
+            ),
+
+            MainExercise(
+                "wall_weight_shift_left",
+                "Перенос веса на левую у стены",
+                ExerciseUnit.SECONDS,
+                2,
+                10.0,
+                20.0,
+                60,
+                SideMode.LEFT_ONLY,
+                "В стойке лицом к стене обе стопы опираются о стену. Держи левую руку прямой, плавно переноси на неё часть веса, разгружая правую ладонь, затем возвращайся на две руки. Работай в контролируемой амплитуде; не отпускай правую руку полностью, если теряешь устойчивость."
             ),
 
             MainExercise(
@@ -292,16 +304,28 @@ object WorkoutCatalog {
             ),
 
             MainExercise(
-                "finger_oahs",
-                "OAHS с опорой пальцами",
+                "finger_oahs_right",
+                "Стойка на правой с опорой пальцами",
                 ExerciseUnit.SECONDS,
                 2,
                 8.0,
                 15.0,
                 45,
-                SideMode.BOTH_ALTERNATING,
-                "Минимальная помощь пальцами.",
+                SideMode.RIGHT_ONLY,
+                "Минимальная помощь пальцами левой руки.",
                 "finger_oahs_loop.mp4"
+            ),
+
+            MainExercise(
+                "wall_finger_oahs_left",
+                "Левая у стены с опорой пальцами",
+                ExerciseUnit.SECONDS,
+                2,
+                5.0,
+                10.0,
+                60,
+                SideMode.LEFT_ONLY,
+                "Встань лицом к стене, стопы слегка касаются стены. Перенеси вес на прямую левую руку, правой помогай пальцами на полу. Держи корпус собранным; стену и пальцы используй для баланса. Считай только время устойчивого положения, прекращай при потере контроля."
             ),
 
             MainExercise(
