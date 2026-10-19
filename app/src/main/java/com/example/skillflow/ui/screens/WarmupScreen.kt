@@ -60,6 +60,8 @@ private fun buildWarmupPlan(workout: WorkoutTemplate): List<WarmupStep> = buildL
                 add(WarmupStep(exercise.copy(seconds = exercise.seconds / 2), "CW"))
                 add(WarmupStep(exercise.copy(seconds = exercise.seconds - exercise.seconds / 2), "CCW"))
             }
+            SideMode.RIGHT_ONLY -> add(WarmupStep(exercise, "R"))
+            SideMode.LEFT_ONLY -> add(WarmupStep(exercise, "L"))
             SideMode.NONE -> add(WarmupStep(exercise))
         }
     }
