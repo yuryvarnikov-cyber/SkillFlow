@@ -56,13 +56,18 @@ private data class PlannedSet(val exercise: MainExercise, val setIndex: Int, val
 
 private fun buildPlan(workout: WorkoutTemplate): List<PlannedSet> = buildList {
     workout.exercises.forEach { e ->
-        if (e.sideMode == SideMode.BOTH_ALTERNATING) {
-            repeat(e.setsPerSide) { i ->
+        when (e.sideMode) {
+            SideMode.BOTH_ALTERNATING -> repeat(e.setsPerSide) { i ->
                 add(PlannedSet(e, i + 1, "R"))
                 add(PlannedSet(e, i + 1, "L"))
             }
-        } else {
-            repeat(e.setsPerSide) { i -> add(PlannedSet(e, i + 1, null)) }
+            SideMode.RIGHT_ONLY -> repeat(e.setsPerSide) { i ->
+                add(PlannedSet(e, i + 1, "R"))
+            }
+            SideMode.LEFT_ONLY -> repeat(e.setsPerSide) { i ->
+                add(PlannedSet(e, i + 1, "L"))
+            }
+            else -> repeat(e.setsPerSide) { i -> add(PlannedSet(e, i + 1, null)) }
         }
     }
 }
