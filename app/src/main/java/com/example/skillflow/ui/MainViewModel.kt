@@ -25,22 +25,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return WorkoutCatalog.cycle[state.cycleIndex % WorkoutCatalog.cycle.size]
     }
 
-    suspend fun startSession(code: String, startedAt: Long = System.currentTimeMillis()): Long {
-        return repo.startSession(code, startedAt)
+    suspend fun completeWorkout(code: String, startedAt: Long, results: List<SetResultEntity>) {
+        repo.completeWorkout(code, startedAt, results)
+        val state = repo.state()
+        repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
     }
 
-    suspend fun saveSet(result: SetResultEntity) = repo.saveSet(result)
-
-    fun saveSetLater(result: SetResultEntity) {
-        viewModelScope.launch { repo.saveSet(result) }
-    }
-
-    fun completeSession(sessionId: Long, code: String, startedAt: Long) {
-        viewModelScope.launch {
-            repo.completeSession(sessionId, code, startedAt)
-            val state = repo.state()
-            repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
-        }
+    suspend fun selectNextWorkout(code: String) {
+        val index = WorkoutCatalog.cycle.indexOf(code)
+        require(index >= 0) { "Unknown workout code: $code" }
+        val state = repo.state()
+        repo.updateState(state.copy(cycleIndex = index))
     }
 
     fun markRestCycleDone() {

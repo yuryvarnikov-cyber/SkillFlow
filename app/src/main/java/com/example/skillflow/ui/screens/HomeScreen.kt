@@ -17,10 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.skillflow.model.WorkoutCatalog
 import com.example.skillflow.ui.MainViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -50,6 +54,8 @@ fun HomeScreen(
     var code by remember { mutableStateOf<String?>(null) }
     var pausedReason by remember { mutableStateOf<String?>(null) }
     var cycleIndex by remember { mutableIntStateOf(0) }
+    var showDayPicker by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val sets by vm.allSets.collectAsState()
 
     suspend fun refresh() {
@@ -64,6 +70,43 @@ fun HomeScreen(
     fun bestValue(exerciseId: String): String {
         val value = sets.filter { it.exerciseId == exerciseId }.maxOfOrNull { it.actualValue } ?: return "—"
         return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+    }
+
+    if (showDayPicker) {
+        AlertDialog(
+            onDismissRequest = { showDayPicker = false },
+            title = { Text("Выбрать следующий день") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WorkoutCatalog.cycle.forEach { item ->
+                        TextButton(
+                            onClick = {
+                                showDayPicker = false
+                                scope.launch {
+                                    vm.selectNextWorkout(item)
+                                    refresh()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                when (item) {
+                                    "A" -> "A · Стойка на одной и горизонт"
+                                    "B" -> "B · Спичаг и компрессия"
+                                    "C" -> "C · Сила стойки"
+                                    "D" -> "D · Растяжка"
+                                    "LIGHT" -> "Лёгкий день · Восстановление"
+                                    else -> "Отдых"
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDayPicker = false }) { Text("Отмена") }
+            }
+        )
     }
 
     Column(
@@ -167,7 +210,7 @@ fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkillCard("OAHS", bestValue("free_oahs"), "сек", Modifier.weight(1f))
-                    SkillCard("Planche", bestValue("straddle_planche"), "сек", Modifier.weight(1f))
+                    SkillCard("Planche", bestValue("advanced_tuck_planche"), "сек", Modifier.weight(1f))
                     SkillCard("Press", bestValue("press_low_static"), "сек", Modifier.weight(1f))
                 }
             }
@@ -228,6 +271,15 @@ fun HomeScreen(
             }
         }
 
+        OutlinedButton(
+            onClick = { showDayPicker = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Выбрать следующий день") }
+        Text(
+            "Выбор меняет очередь тренировок. Статистика от этого не изменится.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
         OutlinedButton(onClick = onStats, modifier = Modifier.fillMaxWidth()) { Text("Статистика") }
         Spacer(Modifier.height(10.dp))
     }

@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,11 +51,18 @@ private data class WarmupStep(
 
 private fun buildWarmupPlan(workout: WorkoutTemplate): List<WarmupStep> = buildList {
     workout.warmup.forEach { exercise ->
-        if (exercise.sideMode == SideMode.BOTH_ALTERNATING) {
-            add(WarmupStep(exercise, "R"))
-            add(WarmupStep(exercise, "L"))
-        } else {
-            add(WarmupStep(exercise))
+        when (exercise.sideMode) {
+            SideMode.BOTH_ALTERNATING -> {
+                add(WarmupStep(exercise, "R"))
+                add(WarmupStep(exercise, "L"))
+            }
+            SideMode.BOTH_DIRECTIONS -> {
+                add(WarmupStep(exercise.copy(seconds = exercise.seconds / 2), "CW"))
+                add(WarmupStep(exercise.copy(seconds = exercise.seconds - exercise.seconds / 2), "CCW"))
+            }
+            SideMode.RIGHT_ONLY -> add(WarmupStep(exercise, "R"))
+            SideMode.LEFT_ONLY -> add(WarmupStep(exercise, "L"))
+            SideMode.NONE -> add(WarmupStep(exercise))
         }
     }
 }
@@ -126,6 +136,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -156,7 +167,14 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
             modifier = Modifier.fillMaxWidth()
         )
 
-        when (phase) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (phase) {
             WarmupPhase.DONE -> {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -189,7 +207,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         videoAsset = current.exercise.videoAsset,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f)
+                            .height(210.dp)
                             .clip(RoundedCornerShape(18.dp))
                     )
                 }
@@ -198,14 +216,18 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                     buildString {
                         append(current.exercise.name)
                         current.side?.let {
-                            append(if (it == "R") " · правая" else " · левая")
+                            append(when (it) { "R" -> " · правая"; "L" -> " · левая"; "CW" -> " · по часовой стрелке"; else -> " · против часовой стрелки" })
                         }
                     },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(current.exercise.hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        }
 
+        if (phase != WarmupPhase.DONE && current != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -214,7 +236,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         Text(
                             when (phase) {
                                 WarmupPhase.READY -> "Готовы?"
-                                WarmupPhase.PREP -> if (isSideSwitch) "Смена стороны" else "Приготовьтесь"
+                                WarmupPhase.PREP -> if (isSideSwitch) "Смена стороны / направления" else "Приготовьтесь"
                                 WarmupPhase.WORK -> "Работа"
                                 else -> ""
                             },
@@ -238,7 +260,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                 val nextLabel = next?.let {
                     buildString {
                         append(it.exercise.name)
-                        it.side?.let { side -> append(if (side == "R") " · правая" else " · левая") }
+                        it.side?.let { side -> append(when (side) { "R" -> " · правая"; "L" -> " · левая"; "CW" -> " · по часовой стрелке"; else -> " · против часовой стрелки" }) }
                     }
                 } ?: "основная тренировка"
 
@@ -280,7 +302,6 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         }
                     }
                 }
-            }
         }
 
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {

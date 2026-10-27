@@ -1,5 +1,6 @@
 package com.example.skillflow.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.skillflow.data.SetResultEntity
@@ -40,19 +48,26 @@ import com.example.skillflow.model.SideMode
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.MainViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.round
 
 private data class PlannedSet(val exercise: MainExercise, val setIndex: Int, val side: String?)
 
 private fun buildPlan(workout: WorkoutTemplate): List<PlannedSet> = buildList {
     workout.exercises.forEach { e ->
-        if (e.sideMode == SideMode.BOTH_ALTERNATING) {
-            repeat(e.setsPerSide) { i ->
+        when (e.sideMode) {
+            SideMode.BOTH_ALTERNATING -> repeat(e.setsPerSide) { i ->
                 add(PlannedSet(e, i + 1, "R"))
                 add(PlannedSet(e, i + 1, "L"))
             }
-        } else {
-            repeat(e.setsPerSide) { i -> add(PlannedSet(e, i + 1, null)) }
+            SideMode.RIGHT_ONLY -> repeat(e.setsPerSide) { i ->
+                add(PlannedSet(e, i + 1, "R"))
+            }
+            SideMode.LEFT_ONLY -> repeat(e.setsPerSide) { i ->
+                add(PlannedSet(e, i + 1, "L"))
+            }
+            else -> repeat(e.setsPerSide) { i -> add(PlannedSet(e, i + 1, null)) }
         }
     }
 }
@@ -74,7 +89,9 @@ fun WorkoutScreen(
 ) {
     val plan = remember(workout.code) { buildPlan(workout) }
     var position by remember { mutableIntStateOf(0) }
-    var sessionId by remember { mutableLongStateOf(0L) }
+    val pendingResults = remember(workout.code) { mutableStateListOf<SetResultEntity>() }
+    val scope = rememberCoroutineScope()
+    var completing by remember { mutableStateOf(false) }
     var timerRunning by remember { mutableStateOf(false) }
     var prepRunning by remember { mutableStateOf(false) }
     var prepRemaining by remember { mutableIntStateOf(3) }
@@ -90,10 +107,7 @@ fun WorkoutScreen(
         trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
     }
     val item = plan.getOrNull(position)
-
-    LaunchedEffect(Unit) {
-        sessionId = vm.startSession(workout.code, effectiveStart)
-    }
+    BackHandler(enabled = completing) { }
 
     LaunchedEffect(effectiveStart) {
         while (true) {
@@ -154,10 +168,19 @@ fun WorkoutScreen(
             Text("В это время входят разминка, подходы, ввод результатов и отдых между подходами.")
             Button(
                 onClick = {
-                    vm.completeSession(sessionId, workout.code, effectiveStart)
-                    onComplete()
+                    if (!completing) {
+                        completing = true
+                        scope.launch {
+                            try {
+                                vm.completeWorkout(workout.code, effectiveStart, pendingResults.toList())
+                                onComplete()
+                            } finally {
+                                completing = false
+                            }
+                        }
+                    }
                 },
-                enabled = sessionId > 0L,
+                enabled = !completing,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Сохранить и завершить") }
         }
@@ -169,11 +192,12 @@ fun WorkoutScreen(
         timerRunning = false
         val raw = rawTenths / 10.0
         actual = when (item.exercise.unit) {
-            ExerciseUnit.SECONDS -> round(raw * 2.0) / 2.0
+            ExerciseUnit.SECONDS -> round(raw)
             ExerciseUnit.REPS -> item.exercise.targetMin
         }
-        rest = item.exercise.restSeconds
-        restRunning = true
+        val hasNextSet = position < plan.lastIndex
+        rest = if (hasNextSet) item.exercise.restSeconds else 0
+        restRunning = hasNextSet
         showResult = true
     }
 
@@ -181,6 +205,7 @@ fun WorkoutScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -207,6 +232,12 @@ fun WorkoutScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -220,10 +251,12 @@ fun WorkoutScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Цель: ${item.exercise.targetMin.toInt()}–${item.exercise.targetMax.toInt()} ${if (item.exercise.unit == ExerciseUnit.SECONDS) "сек" else "повт"}"
+                    "Цель: ${item.exercise.targetMin.toInt()}${if (item.exercise.targetMin == item.exercise.targetMax) "" else "–${item.exercise.targetMax.toInt()}"} ${if (item.exercise.unit == ExerciseUnit.SECONDS) "сек" else "повт"}"
                 )
                 if (item.exercise.note.isNotBlank()) Text(item.exercise.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+
         }
 
         if (restRunning) {
@@ -310,11 +343,11 @@ fun WorkoutScreen(
             }
         }
 
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
+        OutlinedButton(onClick = onBack, enabled = !completing, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
     }
 
     if (showResult) {
-        val step = if (item.exercise.unit == ExerciseUnit.SECONDS) 0.5 else 1.0
+        val swipeStepPx = with(LocalDensity.current) { 32.dp.toPx() }
         AlertDialog(
             onDismissRequest = {},
             title = { Text(if (item.exercise.unit == ExerciseUnit.SECONDS) "Фактический результат" else "Сколько повторений?") },
@@ -323,27 +356,63 @@ fun WorkoutScreen(
                     if (item.exercise.unit == ExerciseUnit.SECONDS) {
                         Text("Таймер показал ${String.format("%.1f", rawTenths / 10.0)} сек. Запиши реальный результат.")
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(onClick = { actual = (actual - step).coerceAtLeast(0.0) }) { Text("−") }
-                        Text(
-                            if (item.exercise.unit == ExerciseUnit.SECONDS) String.format("%.1f сек", actual) else "${actual.toInt()} повт",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        OutlinedButton(onClick = { actual += step }) { Text("+") }
+                    if (item.exercise.unit == ExerciseUnit.SECONDS) {
+                        var dragDistance = 0f
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .pointerInput(position, swipeStepPx) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dragDistance = 0f },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragDistance += dragAmount
+                                            while (dragDistance >= swipeStepPx) {
+                                                actual += 1.0
+                                                dragDistance -= swipeStepPx
+                                            }
+                                            while (dragDistance <= -swipeStepPx) {
+                                                actual = (actual - 1.0).coerceAtLeast(0.0)
+                                                dragDistance += swipeStepPx
+                                            }
+                                        }
+                                    )
+                                }
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("${actual.toInt()} сек", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("← −1 с", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Text("+1 с →", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(onClick = { actual = (actual - 1.0).coerceAtLeast(0.0) }) { Text("−") }
+                            Text("${actual.toInt()} повт", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { actual += 1.0 }) { Text("+") }
+                        }
                     }
-                    Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
+                    if (position < plan.lastIndex) {
+                        Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.saveSetLater(
+                    pendingResults.add(
                         SetResultEntity(
-                            sessionId = sessionId,
+                            sessionId = 0L,
                             exerciseId = item.exercise.id,
                             exerciseName = item.exercise.name,
                             setIndex = item.setIndex,
