@@ -148,6 +148,7 @@ fun HomeScreen(
         } else {
             val current = code
             val workout = current?.let(WorkoutCatalog::byCode)
+            var expanded by remember(current) { mutableStateOf(false) }
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -175,6 +176,25 @@ fun HomeScreen(
                     }
 
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (workout != null && workout.exercises.isNotEmpty()) {
+                            val blocks = workout.exercises.groupBy { it.block }
+                            Text("Основная часть · подходов: ${workout.exercises.sumOf { it.totalSets }}",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            blocks.entries.forEachIndexed { index, (name, exercises) ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${index + 1}. $name", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                    Text("${exercises.sumOf { it.totalSets }}", color = MaterialTheme.colorScheme.primary)
+                                }
+                                if (expanded) exercises.forEach { exercise ->
+                                    Text("${exercise.name} · ${exercise.dose}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            TextButton(onClick = { expanded = !expanded }) {
+                                Text(if (expanded) "Свернуть план" else "Показать упражнения")
+                            }
+                        }
                         if (current == "REST") {
                             Text("Сегодня лёгкий день без основной тренировки.")
                             Button(
@@ -209,9 +229,9 @@ fun HomeScreen(
                     Text("Личные рекорды", color = MaterialTheme.colorScheme.primary)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SkillCard("OAHS", bestValue("free_oahs"), "сек", Modifier.weight(1f))
+                    SkillCard("Правая", bestValue("free_oahs_right"), "сек", Modifier.weight(1f))
                     SkillCard("Planche", bestValue("advanced_tuck_planche"), "сек", Modifier.weight(1f))
-                    SkillCard("Press", bestValue("press_low_static"), "сек", Modifier.weight(1f))
+                    SkillCard("Отрыв", bestValue("press_lean"), "повт", Modifier.weight(1f))
                 }
             }
 
