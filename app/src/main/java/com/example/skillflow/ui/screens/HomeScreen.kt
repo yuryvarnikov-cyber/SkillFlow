@@ -91,12 +91,9 @@ fun HomeScreen(
                         ) {
                             Text(
                                 when (item) {
-                                    "A" -> "A · Стойка на одной и горизонт"
-                                    "B" -> "B · Спичаг и компрессия"
-                                    "C" -> "C · Сила стойки"
-                                    "D" -> "D · Растяжка"
+                                    "REST" -> "Отдых"
                                     "LIGHT" -> "Лёгкий день · Восстановление"
-                                    else -> "Отдых"
+                                    else -> "$item · ${WorkoutCatalog.description(item)}"
                                 }
                             )
                         }
@@ -177,6 +174,8 @@ fun HomeScreen(
 
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (workout != null && workout.exercises.isNotEmpty()) {
+                            Text(workout.focusCue, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val blocks = workout.exercises.groupBy { it.block }
                             Text("Основная часть · подходов: ${workout.exercises.sumOf { it.totalSets }}",
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -230,15 +229,20 @@ fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SkillCard("Правая", bestValue("free_oahs_right"), "сек", Modifier.weight(1f))
-                    SkillCard("Planche", bestValue("advanced_tuck_planche"), "сек", Modifier.weight(1f))
+                    SkillCard("Tuck", bestValue("advanced_tuck_planche"), "сек", Modifier.weight(1f))
+                    SkillCard("У стены · Л", bestValue("wall_finger_oahs_left"), "сек", Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SkillCard("V-угол", bestValue("v_sit"), "сек", Modifier.weight(1f))
                     SkillCard("Отрыв", bestValue("press_lean"), "повт", Modifier.weight(1f))
+                    SkillCard("Без стены", bestValue("free_hspu"), "повт", Modifier.weight(1f))
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("План цикла", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Сейчас: ${WorkoutCatalog.cycle[cycleIndex]}", color = MaterialTheme.colorScheme.primary)
+                    Text("Шаг ${cycleIndex + 1} из ${WorkoutCatalog.cycle.size}", color = MaterialTheme.colorScheme.primary)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     WorkoutCatalog.cycle.forEachIndexed { index, item ->
@@ -249,11 +253,12 @@ fun HomeScreen(
                         ) {
                             Text(
                                 when (item) {
-                                    "A" -> "OAHS"
-                                    "B" -> "PRESS"
-                                    "C" -> "HSPU"
-                                    "D" -> "STRETCH"
-                                    else -> ""
+                                    "A" -> "Сила"
+                                    "B" -> "Угол"
+                                    "C" -> "Жим"
+                                    "D" -> "Таз"
+                                    "LIGHT" -> "Легко"
+                                    else -> "Отдых"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 9.sp,
