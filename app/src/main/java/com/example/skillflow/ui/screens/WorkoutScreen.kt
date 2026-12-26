@@ -226,7 +226,12 @@ fun WorkoutScreen(
             }
         }
 
-        Text("${position + 1} / ${plan.size}")
+        val scroll = rememberScrollState()
+        LaunchedEffect(position) { scroll.scrollTo(0) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(item.exercise.block, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("${position + 1} / ${plan.size}")
+        }
         LinearProgressIndicator(
             progress = { (position.toFloat() / plan.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth()
@@ -236,7 +241,7 @@ fun WorkoutScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
         ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -246,14 +251,21 @@ fun WorkoutScreen(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(item.exercise.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Подход ${item.setIndex}${item.side?.let { " · ${if (it == "R") "правая" else "левая"}" }.orEmpty()}",
+                    "Подход ${item.setIndex} из ${item.exercise.setsPerSide}${item.side?.let { " · ${if (it == "R") "правая" else "левая"}" }.orEmpty()}",
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Цель: ${item.exercise.targetMin.toInt()}${if (item.exercise.targetMin == item.exercise.targetMax) "" else "–${item.exercise.targetMax.toInt()}"} ${if (item.exercise.unit == ExerciseUnit.SECONDS) "сек" else "повт"}"
+                    "Цель: ${item.exercise.targetLabel}"
                 )
                 if (item.exercise.note.isNotBlank()) Text(item.exercise.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val next = plan.getOrNull(position + 1)
+                Text(when {
+                    next == null -> "Последний подход"
+                    next.exercise.id != item.exercise.id -> "Далее: ${next.exercise.name}"
+                    next.side != item.side -> if (next.side == "L") "Далее: левая сторона" else "Далее: правая сторона"
+                    else -> "Далее: ещё один подход"
+                }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
 
