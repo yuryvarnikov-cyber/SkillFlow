@@ -22,15 +22,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,10 @@ import com.example.skillflow.model.MainExercise
 import com.example.skillflow.model.SideMode
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.MainViewModel
+import com.example.skillflow.ui.components.TrainingSignal
+import com.example.skillflow.ui.components.nowMs
+import com.example.skillflow.ui.components.rememberTrainingSignals
+import com.example.skillflow.ui.components.secondsUntil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,26 +93,55 @@ fun WorkoutScreen(
     onBack: () -> Unit
 ) {
     val plan = remember(workout.code) { buildPlan(workout) }
-    var position by remember { mutableIntStateOf(0) }
-    val pendingResults = remember(workout.code) { mutableStateListOf<SetResultEntity>() }
+    // Saveable: a rotation or a restart of the process must not reset the set in progress.
+    var loaded by rememberSaveable { mutableStateOf(false) }
+    var position by rememberSaveable { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val signals = rememberTrainingSignals()
     var completing by remember { mutableStateOf(false) }
-    var timerRunning by remember { mutableStateOf(false) }
-    var prepRunning by remember { mutableStateOf(false) }
-    var prepRemaining by remember { mutableIntStateOf(3) }
-    var rawTenths by remember { mutableIntStateOf(0) }
-    var showResult by remember { mutableStateOf(false) }
-    var actual by remember { mutableDoubleStateOf(0.0) }
-    var rest by remember { mutableIntStateOf(0) }
-    var restRunning by remember { mutableStateOf(false) }
-    var savedCurrent by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var showExit by rememberSaveable { mutableStateOf(false) }
+    // Timers keep a moment on the monotonic clock, 0 means "not running".
+    var prepEndsAt by rememberSaveable { mutableLongStateOf(0L) }
+    var timerStartedAt by rememberSaveable { mutableLongStateOf(0L) }
+    var restEndsAt by rememberSaveable { mutableLongStateOf(0L) }
+    val prepRunning = prepEndsAt > 0L
+    val timerRunning = timerStartedAt > 0L
+    val restRunning = restEndsAt > 0L
+    var prepRemaining by rememberSaveable { mutableIntStateOf(3) }
+    var rawTenths by rememberSaveable { mutableIntStateOf(0) }
+    var showResult by rememberSaveable { mutableStateOf(false) }
+    var actual by rememberSaveable { mutableDoubleStateOf(0.0) }
+    var rest by rememberSaveable { mutableIntStateOf(0) }
+    var savedCurrent by rememberSaveable { mutableStateOf(false) }
     var totalSeconds by remember { mutableLongStateOf(0L) }
 
-    val effectiveStart = remember(trainingStartedAt) {
+    val effectiveStart = rememberSaveable(trainingStartedAt) {
         trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
     }
     val item = plan.getOrNull(position)
-    BackHandler(enabled = completing) { }
+    BackHandler { if (!completing && !saving) showExit = true }
+
+    LaunchedEffect(effectiveStart) {
+        if (!loaded) {
+            // Continue from the first set that has no saved result.
+            val saved = vm.savedSets(workout.code, effectiveStart)
+                .map { Triple(it.exerciseId, it.setIndex, it.side) }
+                .toSet()
+            position = plan.indexOfFirst { Triple(it.exercise.id, it.setIndex, it.side) !in saved }
+                .takeIf { it >= 0 } ?: plan.size
+            loaded = true
+        }
+    }
+
+    fun nextSet() {
+        restEndsAt = 0L
+        rest = 0
+        position += 1
+        rawTenths = 0
+        prepRemaining = 3
+        savedCurrent = false
+    }
 
     LaunchedEffect(effectiveStart) {
         while (true) {
@@ -116,39 +150,57 @@ fun WorkoutScreen(
         }
     }
 
-    LaunchedEffect(prepRunning) {
-        if (prepRunning) {
-            prepRemaining = 3
-            while (prepRemaining > 0) {
-                delay(1000)
-                prepRemaining -= 1
+    LaunchedEffect(prepEndsAt) {
+        if (prepEndsAt > 0L) {
+            while (nowMs() < prepEndsAt) {
+                prepRemaining = secondsUntil(prepEndsAt)
+                delay(50)
             }
+            signals.play(TrainingSignal.START)
             rawTenths = 0
-            prepRunning = false
-            timerRunning = true
+            timerStartedAt = nowMs()
+            prepEndsAt = 0L
         }
     }
 
-    LaunchedEffect(timerRunning) {
-        while (timerRunning) {
-            delay(100)
-            rawTenths += 1
+    LaunchedEffect(timerStartedAt) {
+        while (timerStartedAt > 0L) {
+            rawTenths = ((nowMs() - timerStartedAt) / 100L).toInt()
+            delay(50)
         }
     }
 
-    LaunchedEffect(restRunning, rest) {
-        if (restRunning && rest > 0) {
-            delay(1000)
-            rest -= 1
-        }
-        if (restRunning && rest <= 0 && savedCurrent) {
-            restRunning = false
-            position += 1
-            rawTenths = 0
-            prepRemaining = 3
-            savedCurrent = false
+    LaunchedEffect(restEndsAt) {
+        if (restEndsAt > 0L) {
+            // rest is already 0 if the screen was recreated after the signal.
+            val signalPending = rest > 0
+            while (nowMs() < restEndsAt) {
+                rest = secondsUntil(restEndsAt)
+                delay(100)
+            }
+            rest = 0
+            if (signalPending) signals.play(TrainingSignal.FINISH)
+            // While the result is still being entered, the save button moves to the next set.
+            if (savedCurrent) nextSet()
         }
     }
+
+    if (showExit) {
+        AlertDialog(
+            onDismissRequest = { showExit = false },
+            title = { Text("Выйти из тренировки?") },
+            text = { Text("Сохранённые подходы останутся. Продолжить можно с главного экрана.") },
+            confirmButton = { Button(onClick = { showExit = false }) { Text("Продолжить") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    showExit = false
+                    onBack()
+                }) { Text("Выйти") }
+            }
+        )
+    }
+
+    if (!loaded) return
 
     if (item == null) {
         Column(
@@ -172,7 +224,7 @@ fun WorkoutScreen(
                         completing = true
                         scope.launch {
                             try {
-                                vm.completeWorkout(workout.code, effectiveStart, pendingResults.toList())
+                                vm.completeWorkout(workout.code, effectiveStart)
                                 onComplete()
                             } finally {
                                 completing = false
@@ -182,14 +234,16 @@ fun WorkoutScreen(
                 },
                 enabled = !completing,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Сохранить и завершить") }
+            ) { Text("Завершить тренировку") }
         }
         return
     }
 
     fun openResult() {
-        prepRunning = false
-        timerRunning = false
+        // Read the clock once more: the text on the screen may be a tick behind.
+        if (timerStartedAt > 0L) rawTenths = ((nowMs() - timerStartedAt) / 100L).toInt()
+        prepEndsAt = 0L
+        timerStartedAt = 0L
         val raw = rawTenths / 10.0
         actual = when (item.exercise.unit) {
             ExerciseUnit.SECONDS -> round(raw)
@@ -197,7 +251,7 @@ fun WorkoutScreen(
         }
         val hasNextSet = position < plan.lastIndex
         rest = if (hasNextSet) item.exercise.restSeconds else 0
-        restRunning = hasNextSet
+        restEndsAt = if (rest > 0) nowMs() + rest * 1000L else 0L
         showResult = true
     }
 
@@ -283,16 +337,7 @@ fun WorkoutScreen(
                 }
             }
             OutlinedButton(
-                onClick = {
-                    rest = 0
-                    if (savedCurrent) {
-                        restRunning = false
-                        position += 1
-                        rawTenths = 0
-                        prepRemaining = 3
-                        savedCurrent = false
-                    }
-                },
+                onClick = { if (savedCurrent) nextSet() },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Пропустить отдых") }
         } else {
@@ -335,7 +380,7 @@ fun WorkoutScreen(
                             !prepRunning -> {
                                 rawTenths = 0
                                 prepRemaining = 3
-                                prepRunning = true
+                                prepEndsAt = nowMs() + 3_000L
                             }
                         }
                     },
@@ -355,7 +400,7 @@ fun WorkoutScreen(
             }
         }
 
-        OutlinedButton(onClick = onBack, enabled = !completing, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
+        OutlinedButton(onClick = { showExit = true }, enabled = !completing, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
     }
 
     if (showResult) {
@@ -421,28 +466,34 @@ fun WorkoutScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    pendingResults.add(
-                        SetResultEntity(
-                            sessionId = 0L,
-                            exerciseId = item.exercise.id,
-                            exerciseName = item.exercise.name,
-                            setIndex = item.setIndex,
-                            side = item.side,
-                            unit = item.exercise.unit.name,
-                            rawValue = if (item.exercise.unit == ExerciseUnit.SECONDS) rawTenths / 10.0 else null,
-                            actualValue = actual
-                        )
-                    )
-                    savedCurrent = true
-                    showResult = false
-                    if (rest <= 0) {
-                        restRunning = false
-                        position += 1
-                        rawTenths = 0
-                        savedCurrent = false
-                    }
-                }) { Text("Сохранить") }
+                Button(
+                    onClick = {
+                        if (!saving) {
+                            saving = true
+                            val result = SetResultEntity(
+                                sessionId = 0L,
+                                exerciseId = item.exercise.id,
+                                exerciseName = item.exercise.name,
+                                setIndex = item.setIndex,
+                                side = item.side,
+                                unit = item.exercise.unit.name,
+                                rawValue = if (item.exercise.unit == ExerciseUnit.SECONDS) rawTenths / 10.0 else null,
+                                actualValue = actual
+                            )
+                            scope.launch {
+                                try {
+                                    vm.saveSet(workout.code, effectiveStart, result)
+                                    showResult = false
+                                    savedCurrent = true
+                                    if (rest <= 0) nextSet()
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !saving
+                ) { Text("Сохранить") }
             }
         )
     }

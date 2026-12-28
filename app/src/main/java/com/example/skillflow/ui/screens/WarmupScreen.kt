@@ -40,6 +40,10 @@ import com.example.skillflow.model.SideMode
 import com.example.skillflow.model.WarmupExercise
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.components.ExerciseVideo
+import com.example.skillflow.ui.components.TrainingSignal
+import com.example.skillflow.ui.components.nowMs
+import com.example.skillflow.ui.components.rememberTrainingSignals
+import com.example.skillflow.ui.components.secondsUntil
 import kotlinx.coroutines.delay
 
 private enum class WarmupPhase { READY, PREP, WORK, DONE }
@@ -82,8 +86,26 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
     var phase by rememberSaveable { mutableStateOf(if (plan.isEmpty()) WarmupPhase.DONE else WarmupPhase.READY) }
     var remaining by rememberSaveable { mutableIntStateOf(5) }
     var paused by rememberSaveable { mutableStateOf(false) }
+    // Moment on the monotonic clock when the current phase ends, 0 while nothing is counting.
+    var phaseEndsAt by rememberSaveable { mutableLongStateOf(0L) }
+    var pausedLeftMs by rememberSaveable { mutableLongStateOf(0L) }
     var trainingStartedAt by rememberSaveable { mutableLongStateOf(0L) }
     var totalSeconds by remember { mutableLongStateOf(0L) }
+    val signals = rememberTrainingSignals()
+
+    fun startPhase(newPhase: WarmupPhase, seconds: Int) {
+        phase = newPhase
+        remaining = seconds
+        phaseEndsAt = nowMs() + seconds * 1000L
+        // "Next" on pause keeps the pause: the new phase then waits with its full time.
+        pausedLeftMs = seconds * 1000L
+    }
+
+    fun finishWarmup() {
+        phase = WarmupPhase.DONE
+        phaseEndsAt = 0L
+        paused = false
+    }
 
     val current = plan.getOrNull(index)
     val previous = plan.getOrNull(index - 1)
@@ -100,35 +122,34 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
         }
     }
 
-    LaunchedEffect(phase, index, paused) {
-        if (paused || phase == WarmupPhase.READY || phase == WarmupPhase.DONE) return@LaunchedEffect
+    LaunchedEffect(phaseEndsAt, paused) {
+        if (paused || phaseEndsAt <= 0L) return@LaunchedEffect
 
-        while (!paused && remaining > 0) {
-            delay(1000)
-            remaining -= 1
+        while (nowMs() < phaseEndsAt) {
+            remaining = secondsUntil(phaseEndsAt)
+            delay(100)
         }
+        remaining = 0
 
-        if (paused) return@LaunchedEffect
-
-        if (remaining <= 0) {
-            when (phase) {
-                WarmupPhase.PREP -> {
-                    phase = WarmupPhase.WORK
-                    remaining = current?.exercise?.seconds ?: 0
-                }
-
-                WarmupPhase.WORK -> {
-                    if (index >= plan.lastIndex) {
-                        phase = WarmupPhase.DONE
-                    } else {
-                        index += 1
-                        phase = WarmupPhase.PREP
-                        remaining = 5
-                    }
-                }
-
-                else -> Unit
+        when (phase) {
+            WarmupPhase.PREP -> {
+                signals.play(TrainingSignal.START)
+                startPhase(WarmupPhase.WORK, current?.exercise?.seconds ?: 0)
             }
+
+            WarmupPhase.WORK -> {
+                val next = plan.getOrNull(index + 1)
+                val sameExercise = next != null && next.exercise.id == current?.exercise?.id
+                signals.play(if (sameExercise) TrainingSignal.SWITCH else TrainingSignal.FINISH)
+                if (next == null) {
+                    finishWarmup()
+                } else {
+                    index += 1
+                    startPhase(WarmupPhase.PREP, 5)
+                }
+            }
+
+            else -> Unit
         }
     }
 
@@ -272,8 +293,7 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                             onClick = {
                                 trainingStartedAt = System.currentTimeMillis()
                                 totalSeconds = 0L
-                                phase = WarmupPhase.PREP
-                                remaining = 5
+                                startPhase(WarmupPhase.PREP, 5)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -281,7 +301,15 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         }
                     } else {
                         OutlinedButton(
-                            onClick = { paused = !paused },
+                            onClick = {
+                                if (paused) {
+                                    phaseEndsAt = nowMs() + pausedLeftMs
+                                    paused = false
+                                } else {
+                                    pausedLeftMs = (phaseEndsAt - nowMs()).coerceAtLeast(0L)
+                                    paused = true
+                                }
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(if (paused) "Продолжить" else "Пауза")
@@ -289,11 +317,10 @@ fun WarmupScreen(workout: WorkoutTemplate, onDone: (Long) -> Unit, onBack: () ->
                         OutlinedButton(
                             onClick = {
                                 if (index >= plan.lastIndex) {
-                                    phase = WarmupPhase.DONE
+                                    finishWarmup()
                                 } else {
                                     index += 1
-                                    phase = WarmupPhase.PREP
-                                    remaining = 5
+                                    startPhase(WarmupPhase.PREP, 5)
                                 }
                             },
                             modifier = Modifier.weight(1f)

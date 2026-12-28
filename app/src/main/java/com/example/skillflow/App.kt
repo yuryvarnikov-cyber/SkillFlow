@@ -24,6 +24,7 @@ fun SkillFlowApp(vm: MainViewModel = viewModel()) {
             HomeScreen(
                 vm = vm,
                 onStart = { code -> nav.navigate("warmup/${code}") },
+                onResume = { code, startedAt -> nav.navigate("workout/${code}/${startedAt}") },
                 onStats = { nav.navigate("stats") },
                 onSettings = { nav.navigate("settings") }
             )

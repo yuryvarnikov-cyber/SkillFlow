@@ -13,8 +13,21 @@ android {
         applicationId = "com.example.skillflow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.2"
+        versionCode = 5
+        versionName = "0.3.3"
+    }
+
+    // One permanent key, so that a new build installs over the old one and keeps the history.
+    // On GitHub it comes from the repository secrets; a local build uses the usual debug key.
+    signingConfigs {
+        getByName("debug") {
+            System.getenv("SKILLFLOW_KEYSTORE")?.let { path ->
+                storeFile = file(path)
+                storePassword = System.getenv("SKILLFLOW_KEYSTORE_PASSWORD")
+                keyAlias = "skillflow"
+                keyPassword = System.getenv("SKILLFLOW_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildFeatures {

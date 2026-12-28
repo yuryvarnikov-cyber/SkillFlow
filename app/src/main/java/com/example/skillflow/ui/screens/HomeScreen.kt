@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.skillflow.data.ActiveWorkout
 import com.example.skillflow.model.WorkoutCatalog
 import com.example.skillflow.ui.MainViewModel
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     vm: MainViewModel,
     onStart: (String) -> Unit,
+    onResume: (String, Long) -> Unit,
     onStats: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -55,6 +57,9 @@ fun HomeScreen(
     var pausedReason by remember { mutableStateOf<String?>(null) }
     var cycleIndex by remember { mutableIntStateOf(0) }
     var showDayPicker by remember { mutableStateOf(false) }
+    var active by remember { mutableStateOf<ActiveWorkout?>(null) }
+    var showDiscard by remember { mutableStateOf(false) }
+    var resuming by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val sets by vm.allSets.collectAsState()
 
@@ -63,6 +68,7 @@ fun HomeScreen(
         cycleIndex = state.cycleIndex % WorkoutCatalog.cycle.size
         code = WorkoutCatalog.cycle[cycleIndex]
         pausedReason = state.pausedReason
+        active = vm.activeWorkout()
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -70,6 +76,25 @@ fun HomeScreen(
     fun bestValue(exerciseId: String): String {
         val value = sets.filter { it.exerciseId == exerciseId }.maxOfOrNull { it.actualValue } ?: return "—"
         return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.1f", value)
+    }
+
+    val unfinished = active
+    if (showDiscard && unfinished != null) {
+        AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text("Удалить незавершённую тренировку?") },
+            text = { Text("Будет удалено подходов: ${unfinished.sets.size}. Вернуть их не получится. Остальная история не изменится.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscard = false
+                    scope.launch {
+                        vm.discardWorkout(unfinished)
+                        refresh()
+                    }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text("Отмена") } }
+        )
     }
 
     if (showDayPicker) {
@@ -129,6 +154,35 @@ fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Доброе утро!", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("Маленькие шаги — большие навыки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        if (unfinished != null) {
+            val session = unfinished.session
+            val total = WorkoutCatalog.byCode(session.workoutCode)?.exercises?.sumOf { it.totalSets }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Незавершённая тренировка ${session.workoutCode}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Сохранено подходов: ${unfinished.sets.size}" + (total?.let { " из $it" } ?: ""))
+                    Button(
+                        onClick = {
+                            resuming = true
+                            scope.launch {
+                                try {
+                                    onResume(session.workoutCode, vm.resumeWorkout(unfinished))
+                                } finally {
+                                    resuming = false
+                                }
+                            }
+                        },
+                        enabled = !resuming,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Продолжить тренировку") }
+                    TextButton(onClick = { showDiscard = true }, enabled = !resuming) { Text("Удалить") }
+                }
+            }
         }
 
         if (pausedReason != null) {
@@ -208,7 +262,7 @@ fun HomeScreen(
                             }
                             Button(
                                 onClick = { current?.let(onStart) },
-                                enabled = current != null,
+                                enabled = current != null && unfinished == null,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                             ) { Text("Начать тренировку") }

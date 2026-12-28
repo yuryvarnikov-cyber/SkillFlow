@@ -3,6 +3,7 @@ package com.example.skillflow.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.skillflow.data.ActiveWorkout
 import com.example.skillflow.data.AppDatabase
 import com.example.skillflow.data.ProgramStateEntity
 import com.example.skillflow.data.SetResultEntity
@@ -25,11 +26,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return WorkoutCatalog.cycle[state.cycleIndex % WorkoutCatalog.cycle.size]
     }
 
-    suspend fun completeWorkout(code: String, startedAt: Long, results: List<SetResultEntity>) {
-        repo.completeWorkout(code, startedAt, results)
-        val state = repo.state()
-        repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
-    }
+    suspend fun activeWorkout(): ActiveWorkout? = repo.activeWorkout()
+
+    suspend fun savedSets(code: String, startedAt: Long): List<SetResultEntity> = repo.savedSets(code, startedAt)
+
+    suspend fun saveSet(code: String, startedAt: Long, result: SetResultEntity) =
+        repo.saveSet(code, startedAt, result)
+
+    suspend fun completeWorkout(code: String, startedAt: Long) =
+        repo.completeWorkout(code, startedAt, WorkoutCatalog.cycle)
+
+    suspend fun resumeWorkout(active: ActiveWorkout): Long = repo.resumeWorkout(active)
+
+    suspend fun discardWorkout(active: ActiveWorkout) = repo.discardWorkout(active)
 
     suspend fun selectNextWorkout(code: String) {
         val index = WorkoutCatalog.cycle.indexOf(code)
