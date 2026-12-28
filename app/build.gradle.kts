@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.skillflow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.3"
+        versionCode = 7
+        versionName = "0.5.0"
     }
 
     // One permanent key, so that a new build installs over the old one and keeps the history.

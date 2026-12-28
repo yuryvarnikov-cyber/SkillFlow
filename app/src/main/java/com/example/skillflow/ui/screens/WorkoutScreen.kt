@@ -2,59 +2,79 @@ package com.example.skillflow.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import com.example.skillflow.data.SetResultEntity
 import com.example.skillflow.model.ExerciseUnit
 import com.example.skillflow.model.MainExercise
+import com.example.skillflow.model.Progress
+import com.example.skillflow.model.ProgressHint
 import com.example.skillflow.model.SideMode
 import com.example.skillflow.model.WorkoutTemplate
 import com.example.skillflow.ui.MainViewModel
+import com.example.skillflow.ui.components.BigButton
+import com.example.skillflow.ui.components.ExerciseIllustration
+import com.example.skillflow.ui.components.StepProgress
+import com.example.skillflow.ui.components.TrainingHeader
 import com.example.skillflow.ui.components.TrainingSignal
+import com.example.skillflow.ui.components.WhiteBar
+import com.example.skillflow.ui.components.digits
+import com.example.skillflow.ui.components.formatTime
 import com.example.skillflow.ui.components.nowMs
 import com.example.skillflow.ui.components.rememberTrainingSignals
 import com.example.skillflow.ui.components.secondsUntil
+import com.example.skillflow.ui.theme.LightSystemBarIcons
+import com.example.skillflow.ui.theme.PhaseColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlin.math.round
 
 private data class PlannedSet(val exercise: MainExercise, val setIndex: Int, val side: String?)
@@ -75,13 +95,6 @@ private fun buildPlan(workout: WorkoutTemplate): List<PlannedSet> = buildList {
             else -> repeat(e.setsPerSide) { i -> add(PlannedSet(e, i + 1, null)) }
         }
     }
-}
-
-private fun formatWorkoutTime(seconds: Long): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
 }
 
 @Composable
@@ -115,6 +128,12 @@ fun WorkoutScreen(
     var rest by rememberSaveable { mutableIntStateOf(0) }
     var savedCurrent by rememberSaveable { mutableStateOf(false) }
     var totalSeconds by remember { mutableLongStateOf(0L) }
+    var showSkip by rememberSaveable { mutableStateOf(false) }
+    // Marked on the result card, stored together with the set.
+    var hurts by rememberSaveable { mutableStateOf(false) }
+    var painToday by remember { mutableStateOf(emptySet<String>()) }
+    var doneSets by remember { mutableIntStateOf(0) }
+    val history by vm.history.collectAsState()
 
     val effectiveStart = rememberSaveable(trainingStartedAt) {
         trainingStartedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -132,6 +151,12 @@ fun WorkoutScreen(
                 .takeIf { it >= 0 } ?: plan.size
             loaded = true
         }
+    }
+
+    LaunchedEffect(effectiveStart, item == null) {
+        val saved = vm.savedSets(workout.code, effectiveStart)
+        painToday = painToday + saved.filter { it.unit == Progress.PAIN }.map { it.exerciseId }
+        doneSets = saved.count { !Progress.isMark(it.unit) }
     }
 
     fun nextSet() {
@@ -204,21 +229,19 @@ fun WorkoutScreen(
 
     if (item == null) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(20.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Spacer(Modifier.weight(1f))
             Text("Тренировка завершена", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Общее время", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatWorkoutTime(totalSeconds), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text("В это время входят разминка, подходы, ввод результатов и отдых между подходами.")
-            Button(
+            Text(workout.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatTime(totalSeconds), style = digits(76.sp), color = MaterialTheme.colorScheme.primary)
+            Text("Вместе с разминкой и отдыхом. Подходов: $doneSets.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            BigButton(
+                "Завершить тренировку",
+                tall = true,
+                enabled = !completing,
                 onClick = {
                     if (!completing) {
                         completing = true
@@ -231,10 +254,8 @@ fun WorkoutScreen(
                             }
                         }
                     }
-                },
-                enabled = !completing,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Завершить тренировку") }
+                }
+            )
         }
         return
     }
@@ -252,249 +273,330 @@ fun WorkoutScreen(
         val hasNextSet = position < plan.lastIndex
         rest = if (hasNextSet) item.exercise.restSeconds else 0
         restEndsAt = if (rest > 0) nowMs() + rest * 1000L else 0L
+        hurts = false
         showResult = true
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("Тренировка ${workout.code}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(workout.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
-                    Text("Общее время", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatWorkoutTime(totalSeconds), fontWeight = FontWeight.Bold)
-                }
-            }
-        }
+    // A mark is stored like a set, so an unfinished workout continues from the right place.
+    fun mark(set: PlannedSet, unit: String, index: Int = set.setIndex) = SetResultEntity(
+        sessionId = 0L,
+        exerciseId = set.exercise.id,
+        exerciseName = set.exercise.name,
+        setIndex = index,
+        side = set.side,
+        unit = unit,
+        actualValue = 0.0
+    )
 
-        val scroll = rememberScrollState()
-        LaunchedEffect(position) { scroll.scrollTo(0) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(item.exercise.block, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Text("${position + 1} / ${plan.size}")
-        }
-        LinearProgressIndicator(
-            progress = { (position.toFloat() / plan.size.coerceAtLeast(1)).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scroll)
-        ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(item.exercise.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "Подход ${item.setIndex} из ${item.exercise.setsPerSide}${item.side?.let { " · ${if (it == "R") "правая" else "левая"}" }.orEmpty()}",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "Цель: ${item.exercise.targetLabel}"
-                )
-                if (item.exercise.note.isNotBlank()) Text(item.exercise.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val next = plan.getOrNull(position + 1)
-                Text(when {
-                    next == null -> "Последний подход"
-                    next.exercise.id != item.exercise.id -> "Далее: ${next.exercise.name}"
-                    next.side != item.side -> if (next.side == "L") "Далее: левая сторона" else "Далее: правая сторона"
-                    else -> "Далее: ещё один подход"
-                }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    fun skipExercise(pain: Boolean) {
+        if (saving) return
+        saving = true
+        val skipped = plan.drop(position).takeWhile { it.exercise.id == item.exercise.id }
+        scope.launch {
+            try {
+                if (pain) vm.saveSet(workout.code, effectiveStart, mark(item, Progress.PAIN, 0))
+                skipped.forEach { vm.saveSet(workout.code, effectiveStart, mark(it, Progress.SKIPPED)) }
+                position += skipped.size - 1
+                nextSet()
+            } finally {
+                saving = false
             }
         }
-
-        }
-
-        if (restRunning) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Отдых", style = MaterialTheme.typography.titleLarge)
-                    Text(String.format("%02d:%02d", rest / 60, rest % 60), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                    Text("Общее время продолжает идти.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            OutlinedButton(
-                onClick = { if (savedCurrent) nextSet() },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Пропустить отдых") }
-        } else {
-            if (item.exercise.unit == ExerciseUnit.SECONDS) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (prepRunning) {
-                            Text(
-                                "Приготовьтесь",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                prepRemaining.toString(),
-                                style = MaterialTheme.typography.displayLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Text(
-                                String.format("%.1f", rawTenths / 10.0),
-                                style = MaterialTheme.typography.displayLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-                Button(
-                    onClick = {
-                        when {
-                            timerRunning -> openResult()
-                            !prepRunning -> {
-                                rawTenths = 0
-                                prepRemaining = 3
-                                prepEndsAt = nowMs() + 3_000L
-                            }
-                        }
-                    },
-                    enabled = !prepRunning,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        when {
-                            prepRunning -> "Приготовьтесь…"
-                            timerRunning -> "Завершить подход"
-                            else -> "Запустить таймер"
-                        }
-                    )
-                }
-            } else {
-                Button(onClick = { openResult() }, modifier = Modifier.fillMaxWidth()) { Text("Подход выполнен") }
-            }
-        }
-
-        OutlinedButton(onClick = { showExit = true }, enabled = !completing, modifier = Modifier.fillMaxWidth()) { Text("Выйти из тренировки") }
     }
 
-    if (showResult) {
-        val swipeStepPx = with(LocalDensity.current) { 32.dp.toPx() }
+    if (showSkip) {
         AlertDialog(
-            onDismissRequest = {},
-            title = { Text(if (item.exercise.unit == ExerciseUnit.SECONDS) "Фактический результат" else "Сколько повторений?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (item.exercise.unit == ExerciseUnit.SECONDS) {
-                        Text("Таймер показал ${String.format("%.1f", rawTenths / 10.0)} сек. Запиши реальный результат.")
-                    }
-                    if (item.exercise.unit == ExerciseUnit.SECONDS) {
-                        var dragDistance = 0f
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .pointerInput(position, swipeStepPx) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { dragDistance = 0f },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragDistance += dragAmount
-                                            while (dragDistance >= swipeStepPx) {
-                                                actual += 1.0
-                                                dragDistance -= swipeStepPx
-                                            }
-                                            while (dragDistance <= -swipeStepPx) {
-                                                actual = (actual - 1.0).coerceAtLeast(0.0)
-                                                dragDistance += swipeStepPx
-                                            }
-                                        }
-                                    )
-                                }
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("${actual.toInt()} сек", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("← −1 с", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Text("+1 с →", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(onClick = { actual = (actual - 1.0).coerceAtLeast(0.0) }) { Text("−") }
-                            Text("${actual.toInt()} повт", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            OutlinedButton(onClick = { actual += 1.0 }) { Text("+") }
-                        }
-                    }
-                    if (position < plan.lastIndex) {
-                        Text("Отдых уже идёт: ${String.format("%02d:%02d", rest / 60, rest % 60)}")
-                    }
-                }
-            },
+            onDismissRequest = { showSkip = false },
+            title = { Text("Пропустить упражнение?") },
+            text = { Text("На статистику это не повлияет. Если больно, отметь это: в следующий раз приложение напомнит.") },
             confirmButton = {
-                Button(
-                    onClick = {
-                        if (!saving) {
-                            saving = true
-                            val result = SetResultEntity(
-                                sessionId = 0L,
-                                exerciseId = item.exercise.id,
-                                exerciseName = item.exercise.name,
-                                setIndex = item.setIndex,
-                                side = item.side,
-                                unit = item.exercise.unit.name,
-                                rawValue = if (item.exercise.unit == ExerciseUnit.SECONDS) rawTenths / 10.0 else null,
-                                actualValue = actual
-                            )
-                            scope.launch {
-                                try {
-                                    vm.saveSet(workout.code, effectiveStart, result)
-                                    showResult = false
-                                    savedCurrent = true
-                                    if (rest <= 0) nextSet()
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }
-                    },
-                    enabled = !saving
-                ) { Text("Сохранить") }
+                Button(onClick = { showSkip = false; skipExercise(pain = false) }) { Text("Пропустить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSkip = false; skipExercise(pain = true) }) { Text("Больно, пропустить") }
+                TextButton(onClick = { showSkip = false }) { Text("Отмена") }
             }
         )
     }
+
+    fun saveResult() {
+        if (saving) return
+        saving = true
+        val result = SetResultEntity(
+            sessionId = 0L,
+            exerciseId = item.exercise.id,
+            exerciseName = item.exercise.name,
+            setIndex = item.setIndex,
+            side = item.side,
+            unit = item.exercise.unit.name,
+            rawValue = if (item.exercise.unit == ExerciseUnit.SECONDS) rawTenths / 10.0 else null,
+            actualValue = actual
+        )
+        scope.launch {
+            try {
+                vm.saveSet(workout.code, effectiveStart, result)
+                if (hurts) {
+                    vm.saveSet(workout.code, effectiveStart, mark(item, Progress.PAIN, 0))
+                    painToday = painToday + item.exercise.id
+                }
+                showResult = false
+                savedCurrent = true
+                if (rest <= 0) nextSet()
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    val next = plan.getOrNull(position + 1)
+    when {
+        prepRunning -> PhaseScreen(PhaseColors.Prepare) { digitSize ->
+            Caption("Приготовься", item.exercise.name)
+            Spacer(Modifier.weight(1f))
+            PhaseDigits(prepRemaining.toString(), digitSize)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { prepEndsAt = 0L }) { Text("Отменить", color = Color.White, fontSize = 17.sp) }
+        }
+
+        timerRunning -> PhaseScreen(PhaseColors.Work, Modifier.clickable(onClickLabel = "Закончить подход") { openResult() }) { digitSize ->
+            Caption(item.exercise.name, item.sideLabel)
+            Spacer(Modifier.weight(1f))
+            PhaseDigits((rawTenths / 10).toString(), digitSize, ",${rawTenths % 10}")
+            Spacer(Modifier.height(24.dp))
+            WhiteBar((rawTenths / 10f / item.exercise.targetMax.toFloat()))
+            Text("Цель ${item.exercise.goal} сек", Modifier.padding(top = 8.dp), color = Color.White, fontSize = 17.sp)
+            Spacer(Modifier.weight(1f))
+            Text("Коснись экрана, чтобы закончить", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        }
+
+        showResult || savedCurrent -> PhaseScreen(PhaseColors.Rest) { digitSize ->
+            if (next != null) {
+                Caption(if (rest > 0) "Отдых" else "Отдых окончен", null)
+                PhaseDigits(formatTime(rest.toLong()), digitSize * 0.72f)
+                WhiteBar(rest / item.exercise.restSeconds.coerceAtLeast(1).toFloat(), Modifier.padding(top = 12.dp))
+            } else {
+                Caption("Последний подход выполнен", null)
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp).verticalScroll(rememberScrollState()),
+                Arrangement.Center,
+                Alignment.CenterHorizontally
+            ) {
+                if (showResult) {
+                    ResultCard(
+                        unit = item.exercise.unit,
+                        timerTenths = rawTenths,
+                        value = actual.toInt(),
+                        enabled = !saving,
+                        hurts = hurts,
+                        onHurts = { hurts = !hurts },
+                        onChange = { actual = (actual + it).coerceAtLeast(0.0) },
+                        onSave = ::saveResult
+                    )
+                } else {
+                    BigButton("Начать раньше", onClick = { nextSet() })
+                }
+            }
+            if (next != null) Text(
+                "Дальше: ${next.exercise.name}" + (next.sideLabel?.let { ", ${it.lowercase()}" } ?: "") +
+                    if (next.exercise.setsPerSide > 1) ", подход ${next.setIndex}" else "",
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        else -> Column(Modifier.fillMaxSize().systemBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+            TrainingHeader("${position + 1} из ${plan.size}", totalSeconds, onClose = { showExit = true })
+            StepProgress(plan.size, position, Modifier.padding(top = 8.dp, bottom = 20.dp))
+            val scroll = rememberScrollState()
+            LaunchedEffect(position) { scroll.scrollTo(0) }
+            Column(Modifier.weight(1f).verticalScroll(scroll), Arrangement.spacedBy(14.dp)) {
+                Text(item.exercise.name, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item.sideLabel?.let { Tag(it) }
+                    if (item.exercise.setsPerSide > 1) Tag("Подход ${item.setIndex} из ${item.exercise.setsPerSide}")
+                    if (item.sideLabel == null && item.exercise.setsPerSide == 1) Tag(item.exercise.block)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Цель", Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.exercise.goal, Modifier.alignByBaseline(), style = digits(54.sp))
+                    Text(item.exercise.unitLabel, Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val hint = remember(history, item) {
+                    Progress.hint(item.exercise, history.resultsOf(item.exercise.id, item.side))
+                }
+                val hurtBefore = remember(history, item) { history.hurtLastTime(item.exercise.id) }
+                HintCard(hint, item.exercise.id in painToday, hurtBefore)
+                ExerciseIllustration(
+                    item.exercise.id, item.side, item.exercise.videoAsset, Modifier.fillMaxWidth().height(190.dp)
+                )
+                if (item.exercise.note.isNotBlank()) {
+                    Text(item.exercise.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
+                }
+            }
+            Text(
+                when {
+                    next == null -> "Последний подход"
+                    next.exercise.id != item.exercise.id -> "Дальше: ${next.exercise.name}"
+                    next.side != item.side -> if (next.side == "L") "Дальше: левая сторона" else "Дальше: правая сторона"
+                    else -> "Дальше: ещё один подход"
+                },
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if (item.exercise.unit == ExerciseUnit.SECONDS) {
+                BigButton("Старт", tall = true, onClick = {
+                    rawTenths = 0
+                    prepRemaining = 3
+                    prepEndsAt = nowMs() + 3_000L
+                })
+            } else {
+                BigButton("Готово", tall = true, onClick = { openResult() })
+            }
+            TextButton(
+                onClick = { showSkip = true },
+                enabled = !saving,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) { Text("Пропустить упражнение") }
+        }
+    }
+}
+
+/** Results of one exercise and side by workout, the newest workout first, sets in their order. */
+private fun List<SetResultEntity>.resultsOf(exerciseId: String, side: String?): List<List<Double>> =
+    filter { it.exerciseId == exerciseId && it.side == side && !Progress.isMark(it.unit) }
+        .groupBy { it.sessionId }.values
+        .sortedByDescending { sets -> sets.maxOf { it.createdAt } }
+        .map { sets -> sets.sortedBy { it.setIndex }.map { it.actualValue } }
+
+private fun List<SetResultEntity>.hurtLastTime(exerciseId: String): Boolean {
+    val own = filter { it.exerciseId == exerciseId }
+    val lastSession = own.maxByOrNull { it.createdAt }?.sessionId ?: return false
+    return own.any { it.sessionId == lastSession && it.unit == Progress.PAIN }
+}
+
+@Composable
+private fun HintCard(hint: ProgressHint?, painToday: Boolean, painLastTime: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val pain = painToday || painLastTime
+    if (hint == null && !pain) return
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (pain) colors.errorContainer else colors.surface,
+        contentColor = if (pain) colors.onErrorContainer else colors.onSurface
+    ) {
+        Column(Modifier.padding(14.dp), Arrangement.spacedBy(4.dp)) {
+            if (hint != null) Text("В прошлый раз: ${hint.lastTime}", fontWeight = FontWeight.Bold)
+            if (pain) Text(
+                if (painToday) "Сегодня здесь было больно. Лучше пропусти остальное."
+                else "В прошлый раз здесь было больно. Начни вполсилы, а если боль вернётся, пропусти."
+            ) else hint?.advice?.let { Text(it) }
+        }
+    }
+}
+
+private val PlannedSet.sideLabel: String?
+    get() = when (side) { "R" -> "Правая"; "L" -> "Левая"; else -> null }
+
+private val MainExercise.goal: String
+    get() = when {
+        targetMin == targetMax -> targetMax.toInt().toString()
+        targetMin == 0.0 -> "до ${targetMax.toInt()}"
+        else -> "${targetMin.toInt()}–${targetMax.toInt()}"
+    }
+
+private val MainExercise.unitLabel: String
+    get() = if (unit == ExerciseUnit.SECONDS) "сек" else "повт"
+
+/** The whole screen in the phase colour; the digits are as large as the screen allows. */
+@Composable
+private fun PhaseScreen(color: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.(Dp) -> Unit) {
+    LightSystemBarIcons()
+    BoxWithConstraints(Modifier.fillMaxSize().background(color).then(modifier).systemBarsPadding().padding(20.dp)) {
+        val digitSize = min(maxWidth * 0.52f, maxHeight * 0.3f)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) { content(digitSize) }
+    }
+}
+
+@Composable
+private fun Caption(title: String, subtitle: String?) {
+    Text(title, Modifier.padding(top = 12.dp), Color.White, 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    if (subtitle != null) Text(subtitle, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun PhaseDigits(main: String, size: Dp, fraction: String = "") {
+    // Sized in dp: a large system font must not push the timer off the screen.
+    val fitted = if (main.length > 2 && fraction.isNotEmpty()) size * 0.7f else size
+    val big = with(LocalDensity.current) { fitted.toSp() }
+    Row {
+        Text(main, Modifier.alignByBaseline(), Color.White, style = digits(big), maxLines = 1)
+        if (fraction.isNotEmpty()) {
+            Text(fraction, Modifier.alignByBaseline(), Color.White, style = digits(big * 0.46f), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Tag(text: String) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun ResultCard(
+    unit: ExerciseUnit,
+    timerTenths: Int,
+    value: Int,
+    enabled: Boolean,
+    hurts: Boolean,
+    onHurts: () -> Unit,
+    onChange: (Double) -> Unit,
+    onSave: () -> Unit
+) {
+    val seconds = unit == ExerciseUnit.SECONDS
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Text(if (seconds) "Сколько продержался?" else "Сколько повторений?", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                StepButton("−", "Меньше", enabled) { onChange(-1.0) }
+                Row {
+                    Text(value.toString(), Modifier.alignByBaseline(), style = digits(60.sp))
+                    Text(if (seconds) " сек" else " повт", Modifier.alignByBaseline(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                StepButton("+", "Больше", enabled) { onChange(1.0) }
+            }
+            if (seconds) Text(
+                "Таймер показал ${timerTenths / 10},${timerTenths % 10}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilterChip(hurts, onHurts, label = { Text("Было больно") }, enabled = enabled)
+            BigButton("Сохранить", onSave, enabled = enabled)
+        }
+    }
+}
+
+@Composable
+private fun StepButton(sign: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+        modifier = Modifier.size(68.dp).semantics { contentDescription = label }
+    ) { Text(sign, fontSize = 32.sp, fontWeight = FontWeight.Medium) }
 }

@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.SkillFlow" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D151F</item>
+    </style>
+</resources>

@@ -8,8 +8,11 @@ import com.example.skillflow.data.AppDatabase
 import com.example.skillflow.data.ProgramStateEntity
 import com.example.skillflow.data.SetResultEntity
 import com.example.skillflow.data.TrainingRepository
+import com.example.skillflow.model.Progress
 import com.example.skillflow.model.WorkoutCatalog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -17,7 +20,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = TrainingRepository(AppDatabase.get(application).workoutDao())
 
     val sessions = repo.sessions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val allSets = repo.allSets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Sets together with the skip and pain marks. */
+    val history = repo.allSets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val allSets = repo.allSets.map { sets -> sets.filterNot { Progress.isMark(it.unit) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun currentState(): ProgramStateEntity = repo.state()
 
@@ -47,11 +53,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.updateState(state.copy(cycleIndex = index))
     }
 
-    fun markRestCycleDone() {
-        viewModelScope.launch {
-            val state = repo.state()
-            repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
-        }
+    fun markRestCycleDone(): Job = viewModelScope.launch {
+        val state = repo.state()
+        repo.updateState(state.copy(cycleIndex = (state.cycleIndex + 1) % WorkoutCatalog.cycle.size))
     }
 
     fun pauseProgram(reason: String) {
