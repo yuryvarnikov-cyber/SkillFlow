@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,7 +16,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,13 +24,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.skillflow.data.SetResultEntity
 import com.example.skillflow.data.WorkoutSessionEntity
 import com.example.skillflow.model.WorkoutCatalog
 import com.example.skillflow.ui.MainViewModel
+import com.example.skillflow.ui.components.ScreenHeader
 
 private data class StatsSection(
     val code: String?,
@@ -39,11 +39,11 @@ private data class StatsSection(
 
 private val statsSections = listOf(
     StatsSection(null, "Общая"),
-    StatsSection("A", "A · OAHS"),
-    StatsSection("B", "B · PRESS"),
-    StatsSection("C", "C · HSPU"),
-    StatsSection("D", "D · STRETCH"),
-    StatsSection("LIGHT", "LIGHT")
+    StatsSection("A", "Горизонт"),
+    StatsSection("B", "Угол"),
+    StatsSection("C", "Жим"),
+    StatsSection("D", "Шпагаты"),
+    StatsSection("LIGHT", "Лёгкий")
 )
 
 private fun formatSessionTime(seconds: Long): String {
@@ -101,14 +101,11 @@ fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = 18.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            "Статистика",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+        ScreenHeader("Статистика", onBack)
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -152,13 +149,7 @@ fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
         } else {
             val workout = WorkoutCatalog.byCode(selectedCode!!)
             Text(
-                buildString {
-                    append(selectedCode)
-                    workout?.let {
-                        append(" · ")
-                        append(it.title)
-                    }
-                },
+                workout?.title.orEmpty(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -171,13 +162,6 @@ fun StatsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             ExerciseStatsSection(selectedSets)
-        }
-
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Назад")
         }
     }
 }
@@ -192,7 +176,7 @@ private fun OverviewSection(
         fontWeight = FontWeight.Bold
     )
 
-    val orderedCodes = listOf("A", "B", "C", "D", "LIGHT")
+    val orderedCodes = WorkoutCatalog.cycle.filter { it != "REST" }
 
     orderedCodes.forEach { code ->
         val workoutSessions = sessions.filter { it.workoutCode == code }
@@ -201,19 +185,12 @@ private fun OverviewSection(
             .maxByOrNull { it.completedAt ?: Long.MIN_VALUE }
             ?.let(::sessionDuration)
 
-        val title = when (code) {
-            "A" -> "A · OAHS"
-            "B" -> "B · PRESS"
-            "C" -> "C · HSPU"
-            "D" -> "D · STRETCH"
-            "LIGHT" -> "LIGHT · Восстановление"
-            else -> code
-        }
+        val title = WorkoutCatalog.mainFocus(code)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
                 Modifier.padding(16.dp),
@@ -242,7 +219,7 @@ private fun ExerciseStatsSection(
     results: List<SetResultEntity>
 ) {
     if (results.isEmpty()) {
-        Text("В этом разделе пока нет результатов.")
+        Text("Здесь появятся результаты после первой тренировки этого дня.")
         return
     }
 
@@ -264,8 +241,8 @@ private fun ExerciseStatsSection(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     Modifier.padding(16.dp),
@@ -294,11 +271,11 @@ private fun ExerciseStatsSection(
                         val leftAvg = left.map { it.actualValue }.average()
 
                         Text(
-                            "Правая — лучший: ${formatResult(rightBest, unit)} · среднее: ${formatResult(rightAvg, unit)}",
+                            "Правая: лучший: ${formatResult(rightBest, unit)} · среднее: ${formatResult(rightAvg, unit)}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Левая — лучший: ${formatResult(leftBest, unit)} · среднее: ${formatResult(leftAvg, unit)}",
+                            "Левая: лучший: ${formatResult(leftBest, unit)} · среднее: ${formatResult(leftAvg, unit)}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
